@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+.env*.local
+# design-tool state, gate screenshots and Chrome profile
+.taste-skill/
+shots/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
