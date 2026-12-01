@@ -42,6 +42,7 @@ from prguard_ai.task_queue.celery_app import (
 from prguard_ai.task_queue.task_registry import (
     acquire_global_slot,
     complete_pr_processing,
+    defer_pr_delivery,
     is_pr_processing,
     register_pr_processing,
     release_global_slot,
@@ -180,8 +181,8 @@ async def check_database() -> str:
 
 
 def check_llm() -> str:
-    """Return 'configured' if DeepSeek API key is set, otherwise 'missing'."""
-    return "configured" if bool(settings.deepseek_api_key) else "missing"
+    """Return 'configured' if the active LLM provider's API key is set, otherwise 'missing'."""
+    return "configured" if bool(settings.active_llm_api_key) else "missing"
 
 
 def check_queue_depth() -> Dict[str, int]:
@@ -210,6 +211,14 @@ async def github_webhook(
     """
     GitHub webhook endpoint.
     """
+    # 0. Refuse deliveries outright when no secret is configured: an empty HMAC
+    # key would let anyone forge a valid signature.
+    if not settings.github_webhook_secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"error": "webhook_disabled", "reason": "GITHUB_WEBHOOK_SECRET is not configured."},
+        )
+
     # 1. Payload size limit (5MB).
     max_bytes = 5 * 1024 * 1024
     if len(raw_body) > max_bytes:
@@ -286,9 +295,12 @@ async def github_webhook(
             detail="installation rate limit exceeded",
         )
 
-    # Idempotency: skip if already processing this PR.
+    deferred_metadata: Dict[str, Any] = {"repository": repo, "pr_number": pr_number, "action": action, "pr_id": pr_id}
+    # A review of this PR is already running: remember this delivery so the newest
+    # head gets reviewed when the current run finishes, instead of dropping it.
     if is_pr_processing(pr_id):
-        return {"status": "ignored", "reason": "already_processing"}
+        defer_pr_delivery(pr_id, payload, deferred_metadata)
+        return {"status": "deferred", "reason": "already_processing"}
 
     with _TRACER.start_as_current_span("webhook_received") as span:
         span.set_attribute("pr.id", pr_id)
@@ -299,7 +311,8 @@ async def github_webhook(
         # Attempt to register this PR as in-flight (idempotency).
         registered = register_pr_processing(pr_id)
         if not registered:
-            return {"status": "ignored", "reason": "already_processing"}
+            defer_pr_delivery(pr_id, payload, deferred_metadata)
+            return {"status": "deferred", "reason": "already_processing"}
 
         repo_metadata: Dict[str, Any] = {
             "repository": repo,

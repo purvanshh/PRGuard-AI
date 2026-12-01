@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Final
+import json
+from typing import Any, Dict, Final
 
 from prguard_ai.task_queue.redis_client import get_redis
 
@@ -37,6 +38,33 @@ def complete_pr_processing(pr_id: str) -> None:
     r = get_redis()
     key = f"prguard:processing:{pr_id}"
     r.delete(key)
+
+
+def defer_pr_delivery(pr_id: str, payload: Dict[str, Any], repo_metadata: Dict[str, Any]) -> None:
+    """Keep the newest delivery that arrived while a review was in flight.
+
+    Pushes during a review used to be dropped, leaving the final head unreviewed.
+    Only the latest one matters, so it simply overwrites any earlier pending one.
+    """
+    r = get_redis()
+    r.set(
+        f"prguard:pending:{pr_id}",
+        json.dumps({"payload": payload, "repo_metadata": repo_metadata}),
+        ex=_PROCESSING_TTL_SECONDS * 2,
+    )
+
+
+def pop_pending_delivery(pr_id: str) -> Dict[str, Any] | None:
+    r = get_redis()
+    key = f"prguard:pending:{pr_id}"
+    raw = r.get(key)
+    if raw is None:
+        return None
+    r.delete(key)
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return None
 
 
 def acquire_global_slot() -> bool:
@@ -75,6 +103,8 @@ __all__ = [
     "register_pr_processing",
     "is_pr_processing",
     "complete_pr_processing",
+    "defer_pr_delivery",
+    "pop_pending_delivery",
     "acquire_global_slot",
     "release_global_slot",
 ]
