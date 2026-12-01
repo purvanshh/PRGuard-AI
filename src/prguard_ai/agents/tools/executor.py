@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Set
 
@@ -29,6 +31,7 @@ SECRET_PATTERNS: List[re.Pattern] = [
     re.compile(r"(?i)pk_live_[a-zA-Z0-9]{24,}"),
 ]
 MAX_TOOL_FILE_BYTES = 1_000_000
+_PYCACHE_DIR = os.path.join(tempfile.gettempdir(), "prguard-pycache")
 MAX_TOOL_SCAN_FILES = 500
 SKIPPED_SCAN_DIRS = {".git", ".hg", ".svn", ".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__", "node_modules", "dist", "build"}
 
@@ -73,7 +76,9 @@ class AgentToolExecutor:
     def _resolve_path(self, raw_path: str) -> Path:
         path = Path(raw_path)
         if self.repo_root is None:
-            return path.resolve()
+            # No sandbox means nothing on disk belongs to the caller (public reviews).
+            # Refuse rather than fall back to the server's working directory.
+            raise ValueError("No repository sandbox is available for file tools.")
         resolved = (path if path.is_absolute() else self.repo_root / path).resolve()
         try:
             resolved.relative_to(self.repo_root)
@@ -89,7 +94,7 @@ class AgentToolExecutor:
 
     def _is_inside_repo(self, path: Path) -> bool:
         if self.repo_root is None:
-            return True
+            return False
         try:
             path.resolve().relative_to(self.repo_root)
         except ValueError:
@@ -146,10 +151,41 @@ class AgentToolExecutor:
                 continue
         return ToolResult(tool="search_codebase", output=matches)
 
+    def _read_repo_file(self, name: str, limit: int = MAX_TOOL_FILE_BYTES) -> str | None:
+        """Read a fixed-name file from the sandbox, refusing symlink escapes and huge files."""
+        try:
+            path = self._resolve_path(name)
+        except ValueError:
+            return None
+        if not path.is_file():
+            return None
+        try:
+            if path.stat().st_size > limit:
+                return None
+            return path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+
     def _run_command(self, command: List[str]) -> Dict[str, Any]:
+        """Run a tool with an empty, allow-listed environment.
+
+        Repository content is untrusted: it must never see the worker's secrets.
+        ``python3 -I`` stops modules in the clone from shadowing the tool itself
+        (``-m compileall`` would otherwise import ./compileall.py), and bytecode is
+        redirected so tools don't write into the shared repository cache.
+        """
+        if command[:2] == ["python3", "-m"]:
+            command = ["python3", "-I", "-X", f"pycache_prefix={_PYCACHE_DIR}", *command[1:]]
+        safe_env = {
+            "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+            "HOME": tempfile.gettempdir(),
+            "LANG": "C.UTF-8",
+            "GIT_TERMINAL_PROMPT": "0",
+        }
         completed = subprocess.run(
             command,
             cwd=str(self.repo_root) if self.repo_root else None,
+            env=safe_env,
             capture_output=True,
             text=True,
             timeout=20,
@@ -168,12 +204,21 @@ class AgentToolExecutor:
 
     def _run_test(self, args: Dict[str, Any]) -> ToolResult:
         target = str(args.get("target", "tests"))
+        from prguard_ai.config.settings import settings
+
+        if not settings.allow_repo_test_execution:
+            # Running a repository's tests executes its code. Off unless the operator
+            # opts in and runs the worker in an isolated container.
+            return ToolResult(tool="run_test", output={"skipped": True, "reason": "test execution disabled"})
         if self.repo_root is None:
             return ToolResult(tool="run_test", output={"skipped": True, "reason": "sandbox unavailable"})
         test_path = self._resolve_path(target)
         if not test_path.exists():
             return ToolResult(tool="run_test", output={"skipped": True, "reason": f"missing target: {target}"})
-        command = ["python3", "-m", "pytest", str(test_path.relative_to(self.repo_root)), "-q", "-o", "addopts="]
+        command = [
+            "python3", "-m", "pytest", str(test_path.relative_to(self.repo_root)),
+            "-q", "-o", "addopts=", "-p", "no:cacheprovider",
+        ]
         return ToolResult(tool="run_test", output=self._run_command(command))
 
     def _get_type_info(self, args: Dict[str, Any]) -> ToolResult:
@@ -212,10 +257,9 @@ class AgentToolExecutor:
         requirements = []
         suspicious = []
         for filename in ("requirements.txt", "pyproject.toml", "package.json"):
-            path = self.repo_root / filename
-            if not path.exists():
+            content = self._read_repo_file(filename)
+            if content is None:
                 continue
-            content = path.read_text(encoding="utf-8")
             requirements.append({"path": filename, "content": content[:2000]})
             lowered = content.lower()
             for token in ("*", "latest", "http://", "git+http"):
@@ -243,9 +287,9 @@ class AgentToolExecutor:
             return ToolResult(tool="get_repo_style_guide", output={"skipped": True, "reason": "sandbox unavailable"})
         configs: Dict[str, Any] = {}
         for fname in (".editorconfig", "ruff.toml", ".ruff.toml", "pyproject.toml", ".pre-commit-config.yaml", ".style.yapf"):
-            path = self.repo_root / fname
-            if path.exists():
-                configs[fname] = path.read_text(encoding="utf-8")[:2000]
+            content = self._read_repo_file(fname)
+            if content is not None:
+                configs[fname] = content[:2000]
         return ToolResult(tool="get_repo_style_guide", output=configs)
 
     def _symbolic_execute(self, args: Dict[str, Any]) -> ToolResult:
@@ -321,10 +365,9 @@ class AgentToolExecutor:
             return ToolResult(tool="cve_lookup", output={"scanned": False})
         findings: List[Dict[str, Any]] = []
         for filename in ("requirements.txt", "pyproject.toml"):
-            path = self.repo_root / filename
-            if not path.exists():
+            content = self._read_repo_file(filename)
+            if content is None:
                 continue
-            content = path.read_text(encoding="utf-8", errors="replace")
             for line in content.splitlines():
                 stripped = line.strip()
                 if not stripped or stripped.startswith(("#", "-", "[")):
@@ -332,13 +375,19 @@ class AgentToolExecutor:
                 if "==" in stripped:
                     pkg, ver = stripped.split("==", 1)
                     findings.append({"package": pkg.strip(), "version": ver.strip(), "source": filename})
-        cve_command = ["python3", "-m", "pip_audit", "--desc", "--strict", "-r", str(self.repo_root / "requirements.txt")] if (self.repo_root / "requirements.txt").exists() else None
+        req = self._read_repo_file("requirements.txt")
+        cve_command = (
+            ["python3", "-m", "pip_audit", "--desc", "--strict", "-r", str(self._resolve_path("requirements.txt"))]
+            if req is not None else None
+        )
         cve_output = self._run_command(cve_command) if cve_command else {"skipped": True, "reason": "no requirements.txt"}
         return ToolResult(tool="cve_lookup", output={"dependencies": findings, "cve_scan": cve_output})
 
     def _secret_scan(self, args: Dict[str, Any]) -> ToolResult:
         target = str(args.get("path", "."))
-        search_root = self._resolve_path(target) if self.repo_root else Path(target).resolve()
+        if self.repo_root is None:
+            return ToolResult(tool="secret_scan", output={"secrets_found": [], "skipped": "sandbox unavailable"})
+        search_root = self._resolve_path(target)
         if not search_root.exists():
             return ToolResult(tool="secret_scan", output={"secrets_found": []})
         secrets: List[Dict[str, Any]] = []
@@ -365,7 +414,9 @@ class AgentToolExecutor:
 
     def _check_auth_patterns(self, args: Dict[str, Any]) -> ToolResult:
         target = str(args.get("path", "."))
-        search_root = self._resolve_path(target) if self.repo_root else Path(target).resolve()
+        if self.repo_root is None:
+            return ToolResult(tool="check_auth_patterns", output={"auth_issues": [], "skipped": "sandbox unavailable"})
+        search_root = self._resolve_path(target)
         if not search_root.exists():
             return ToolResult(tool="check_auth_patterns", output={"auth_issues": []})
         auth_issues: List[Dict[str, Any]] = []

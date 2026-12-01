@@ -46,7 +46,10 @@ def test_read_file_allows_repo_relative_path(tmp_path):
     assert result.output["content"] == "print('inside')"
 
 
-def test_run_test_rejects_parent_traversal(tmp_path):
+def test_run_test_rejects_parent_traversal(tmp_path, monkeypatch):
+    from prguard_ai.config.settings import settings
+
+    monkeypatch.setattr(settings, "allow_repo_test_execution", True)
     repo = tmp_path / "repo"
     repo.mkdir()
     tests = repo / "tests"
