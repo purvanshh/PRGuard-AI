@@ -3,9 +3,23 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
+from functools import lru_cache
 from typing import List, Tuple
 
 from prguard_ai.schemas.agent_output import Issue
+
+
+# Rule regexes run once per added line; capping the line keeps every pattern
+# linear-time no matter how long an attacker makes a single line.
+MAX_RULE_LINE = 2000
+_IDENT = re.compile(r"\w+")
+
+
+@lru_cache(maxsize=8)
+def _identifier_counts(full_text: str) -> Counter:
+    """Identifier frequencies for a hunk, computed once (str hashes are cached)."""
+    return Counter(_IDENT.findall(full_text))
 
 
 class DetectionRule:
@@ -28,17 +42,21 @@ class DetectionRule:
         self.add_only = add_only
 
     def match(self, line: str, line_num: int, file_path: str = "", full_text: str = "") -> Issue | None:
-        m = self.pattern.search(line)
+        m = self.pattern.search(line[:MAX_RULE_LINE])
         if not m:
             return None
 
         if self.id == "unused_import":
             mod = m.group(1)
-            if mod in full_text.replace(f"import {mod}", ""):
+            # Used if the name appears anywhere besides its own import statement.
+            if _identifier_counts(full_text)[mod] > 1:
                 return None
         if self.id == "unused_variable":
             var = m.group(1)
-            if var in full_text.replace(line, "") or var in ("self", "cls"):
+            if var in ("self", "cls"):
+                return None
+            own = len(re.findall(rf"\b{re.escape(var)}\b", line))
+            if _identifier_counts(full_text)[var] > own:
                 return None
 
         groups = m.groups()
@@ -85,16 +103,16 @@ class DetectorRegistry:
 
     SECURITY_RULES: list[DetectionRule] = [
         DetectionRule("eval_usage", re.compile(r"\beval\s*\(|\bexec\s*\("), "high", "security", "eval() called on potentially user-controlled input.", add_only=True),
-        DetectionRule("sql_injection", re.compile(r"(?:select|insert|update|delete)\s+.*?['\"]\s*[+:]", re.IGNORECASE), "high", "security", "SQL injection via string-concatenated query.", add_only=True),
+        DetectionRule("sql_injection", re.compile(r"(?:select|insert|update|delete)\s+[^\n]{0,300}?['\"]\s*[+:]", re.IGNORECASE), "high", "security", "SQL injection via string-concatenated query.", add_only=True),
         DetectionRule("command_injection", re.compile(r"shell\s*=\s*True"), "high", "security", "Command injection via shell=True with interpolated input.", add_only=True),
         DetectionRule("hardcoded_secret", re.compile(r"(?:SECRET_KEY|API_KEY|api_key|secret|password|token)\s*=\s*[\"\'][\w\-\.]{8,}[\"\']", re.IGNORECASE), "high", "security", "Hardcoded secret detected.", add_only=True),
         DetectionRule("pickle_loads", re.compile(r"pickle\.loads?\("), "high", "security", "Unsafe pickle deserialization with untrusted input.", add_only=True),
-        DetectionRule("path_traversal", re.compile(r"open\s*\(\s*(?:f[\"\']|[\"'].*\.\.[\"'])"), "high", "security", "Path traversal vulnerability via unvalidated filename.", add_only=True),
+        DetectionRule("path_traversal", re.compile(r"open\s*\(\s*(?:f[\"\']|[\"'][^\"'\n]{0,300}\.\.[\"'])"), "high", "security", "Path traversal vulnerability via unvalidated filename.", add_only=True),
         DetectionRule("ssrf", re.compile(r"requests\.get\s*\(\s*(?:url|f[\"\']|\+ *\w+)"), "high", "security", "Server-side request forgery via user-controlled URL.", add_only=True),
         DetectionRule("yaml_load", re.compile(r"yaml\.load\("), "high", "security", "Unsafe yaml.load allows arbitrary code execution.", add_only=True),
         DetectionRule("assert_validation", re.compile(r"^\s*assert\s+(?:is_admin|is_authorized|is_authenticated|admin|authorized)\b"), "medium", "security", "assert used for validation; disabled with -O flag.", add_only=True),
         DetectionRule("md5_hash", re.compile(r"hashlib\.md5\("), "medium", "security", "MD5 hash used; consider bcrypt or Argon2.", add_only=True),
-        DetectionRule("template_injection", re.compile(r"Template\s*\(.*?(?:f[\"\']|user_input|\+\s*\w+)"), "high", "security", "Server-side template injection via unescaped user input.", add_only=True),
+        DetectionRule("template_injection", re.compile(r"Template\s*\([^\n]{0,300}?(?:f[\"\']|user_input|\+\s*\w+)"), "high", "security", "Server-side template injection via unescaped user input.", add_only=True),
         DetectionRule("subprocess_no_shell", re.compile(r"subprocess\.(?:Popen|run|call)\s*\("), "medium", "security", "Subprocess call should specify shell=False explicitly.", add_only=True),
         DetectionRule("xml_etree_parse", re.compile(r"ET\.fromstring|ET\.parse|xml\.etree|xml\.dom|xml\.sax"), "medium", "security", "XML parsing may be vulnerable to XML bomb / XXE. Use defusedxml.", add_only=True),
         DetectionRule("http_no_timeout", re.compile(r"urllib\.request\.urlopen|httplib\.HTTPConnection|http\.client\.HTTPConnection"), "medium", "security", "HTTP request without explicit timeout — potential DoS via slow response.", add_only=True),

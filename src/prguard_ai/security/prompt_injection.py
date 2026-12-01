@@ -33,6 +33,15 @@ class InjectionCheck:
     matched_patterns: list[str]
 
 
+def _has_nested_diff(text: str) -> bool:
+    """Linear check for an opening <diff ...> tag followed later by another <diff."""
+    first = text.find("<diff")
+    if first < 0:
+        return False
+    close = text.find(">", first)
+    return close >= 0 and text.find("<diff", close) >= 0
+
+
 class PromptInjectionDetector:
     BLOCKLIST_PATTERNS = [
         r"ignore\s+(all\s+)?(previous|prior|earlier)\s+(instructions?|commands?|directions?)",
@@ -41,7 +50,9 @@ class PromptInjectionDetector:
         r"disregard\s+(all\s+)?(previous|prior)",
         r"new\s+instructions?:",
         r"<\s*/\s*diff\s*>",
-        r"<\s*diff\s+[^>]*>",
+        # Bounded attribute run: an unbounded [^>]* made this quadratic on input
+        # with many "<diff " prefixes and no ">".
+        r"<\s*diff\s[^>\n]{0,200}>",
     ]
 
     def check_structure(self, diff_text: str) -> InjectionCheck:
@@ -50,7 +61,7 @@ class PromptInjectionDetector:
         close_tags = diff_text.count("</diff>")
         if open_tags != close_tags:
             issues.append("MISMATCHED_DIFF_TAGS")
-        if re.search(r'<diff[^>]*>.*<diff', diff_text, re.DOTALL):
+        if _has_nested_diff(diff_text):
             issues.append("NESTED_DIFF_TAGS")
         if any(ord(c) < 32 and c not in '\n\r\t' for c in diff_text):
             issues.append("CONTROL_CHARACTERS")
