@@ -39,10 +39,10 @@ async def _insert_agent_log(pr_id: str, payload: Dict[str, Any], started_at: flo
 
     from prguard_ai.db.models import AgentLog
 
-    url = settings.database_url
-    if url.startswith("postgresql://"):
-        url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
-    engine = create_async_engine(url, pool_pre_ping=True)
+    from prguard_ai.db.session import normalize_database_url
+
+    url = normalize_database_url(settings.database_url)
+    engine = create_async_engine(url, pool_pre_ping=not url.startswith("sqlite"))
     try:
         async with async_sessionmaker(engine, expire_on_commit=False)() as session:
             async with session.begin():

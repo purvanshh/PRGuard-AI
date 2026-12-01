@@ -138,12 +138,12 @@ class DatabaseFeedbackProvider:
         from prguard_ai.config.settings import settings
         from prguard_ai.db.models import FindingRecord, HumanFeedback, OnlineFeedback
 
-        url = settings.database_url
-        if url.startswith("postgresql://"):
-            url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
+        from prguard_ai.db.session import normalize_database_url
+
+        url = normalize_database_url(settings.database_url)
         # Dedicated engine per query avoids async loop-binding issues when the
         # shared engine is used from sync Celery contexts.
-        engine = create_async_engine(url, pool_pre_ping=True)
+        engine = create_async_engine(url, pool_pre_ping=not url.startswith("sqlite"))
         try:
             session_factory = async_sessionmaker(engine, expire_on_commit=False)
             async with session_factory() as session:
