@@ -78,6 +78,17 @@ class CoordinatorAgent:
             steering.append("What single unresolved disagreement would most change the final review if clarified?")
         return {"critiques": critiques[:3], "steering_questions": steering[:3]}
 
+    @staticmethod
+    def _as_text(item: Any) -> str:
+        """Models sometimes return objects instead of strings; flatten them readably."""
+        if isinstance(item, dict):
+            agent = item.get("agent") or item.get("target") or item.get("category")
+            body = item.get("critique") or item.get("question") or item.get("message") or item.get("issue")
+            if body:
+                return f"{str(agent).title()}: {body}".strip() if agent else str(body).strip()
+            return "; ".join(str(v) for v in item.values() if v).strip()
+        return str(item).strip()
+
     @classmethod
     def moderate_round(cls, context: ReviewContext) -> Dict[str, List[str]]:
         """Produce targeted critiques and steering questions for the next refinement round."""
@@ -88,7 +99,9 @@ class CoordinatorAgent:
         prompt = (
             "You are the PRGuard AI coordinator moderating a code-review debate. "
             "Read the per-agent findings and return JSON with two arrays: "
-            "`critiques` and `steering_questions`. Each critique must address a specific agent by name. "
+            "`critiques` and `steering_questions`. Every array element must be a plain string "
+            '(e.g. {"critiques": ["Security: ..."], "steering_questions": ["..."]}). '
+            "Each critique must address a specific agent by name. "
             "Be concise and focus on disagreements or evidence gaps.\n\n"
             f"Round: {context.round}\n"
             f"Findings: {json.dumps(summary, indent=2)}\n"
@@ -98,6 +111,7 @@ class CoordinatorAgent:
                 prompt,
                 max_tokens=400,
                 temperature=0.0,
+                agent="coordinator",
                 pr_id=context.repo_metadata.get("pr_id") if context.repo_metadata else context.pr_id,
             )
             stripped = text.strip()
@@ -107,9 +121,15 @@ class CoordinatorAgent:
                 if first_newline != -1 and last_fence > first_newline:
                     stripped = stripped[first_newline + 1:last_fence].strip()
             data = json.loads(stripped)
+            if not isinstance(data, dict):
+                raise ValueError("coordinator response must be a JSON object")
+            data = {
+                key: [cls._as_text(item) for item in data.get(key, []) or []]
+                for key in ("critiques", "steering_questions")
+            }
             _get_coordinator_adapter().validate_python(data)
-            critiques = [str(item).strip() for item in data.get("critiques", []) if str(item).strip()]
-            steering = [str(item).strip() for item in data.get("steering_questions", []) if str(item).strip()]
+            critiques = [item for item in data["critiques"] if item]
+            steering = [item for item in data["steering_questions"] if item]
             if critiques or steering:
                 return {"critiques": critiques[:3], "steering_questions": steering[:3]}
         except Exception as exc:
