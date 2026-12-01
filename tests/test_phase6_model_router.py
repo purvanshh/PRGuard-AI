@@ -8,8 +8,8 @@ def test_model_router_loads_config_and_routes_by_complexity():
     simple = router.route("style", "small lint diff")
     complex_route = router.route("security", "diff --git a/x b/x\n" + "auth sql token payment")
 
-    assert simple.model == "deepseek-v4-flash"
-    assert complex_route.model == "deepseek-v4-flash"
+    assert simple.model == "gpt-5.4-mini"
+    assert complex_route.model == "gpt-5.4-mini"
     assert complex_route.max_tokens == 2048
 
 
@@ -34,4 +34,14 @@ def test_generate_analysis_uses_agent_route_and_cache(monkeypatch):
     assert first_response == second_response == "[]"
     assert first_meta["model"] == "offline-stub"
     assert first_meta["route_complexity"] == "simple"
-    assert second_meta["cache_hit"] is True
+    # Offline stubs must never be cached, or real calls would be shadowed later.
+    assert second_meta["cache_hit"] is False
+
+
+def test_semantic_cache_defaults_to_exact_match_only():
+    cache = SemanticCache()
+    cache.set("security: user input reaches sql query", "[1]", {"model": "test"})
+
+    assert cache.get("security: sql query receives user input") is None
+    hit = cache.get("security: user input reaches sql query")
+    assert hit is not None and hit[0] == "[1]" and hit[1]["cache_hit"] is True
