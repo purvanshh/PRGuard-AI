@@ -307,8 +307,10 @@ class StyleAgent(BaseAgent):
             path = item.get("path", "unknown")
             content = item.get("content", "")
             repo_examples.append(f"# {path}\n{content}")
-        if not repo_examples:
-            for path, code in retrieve_similar_code("\n".join(h.header for h in relevant_hunks)):
+        # Only repositories we actually cloned have an index; public reviews get none.
+        indexed_repo = self.repo_metadata.get("repository") if self.repo_metadata.get("sandbox_path") else None
+        if not repo_examples and indexed_repo:
+            for path, code in retrieve_similar_code("\n".join(h.header for h in relevant_hunks), repository=indexed_repo):
                 repo_examples.append(f"# {path}\n{code[:400]}")
 
         llm_issues: List[Issue] = []
@@ -319,7 +321,7 @@ class StyleAgent(BaseAgent):
 
             try:
                 prompt = _build_llm_input(diff_text, repo_examples)
-                text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id)
+                text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id, agent="style")
                 if response_is_suspicious(text, diff_text):
                     logger.warning("Style agent: suspicious LLM response for PR %s — possible prompt injection", pr_id)
                     self.reasoning_trace.append("style: flagged potential prompt injection for manual review")
@@ -379,7 +381,7 @@ class StyleAgent(BaseAgent):
         from prguard_ai.reliability.circuit_breaker import CircuitBreakerError
         from prguard_ai.llm.client import TokenBudgetExceededError
         try:
-            text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id)
+            text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id, agent="style")
 
             # Parse refined response
             clean = _strip_markdown_fence(text)

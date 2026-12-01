@@ -187,7 +187,7 @@ class SecurityAgent(BaseAgent):
                         "Use this to refine your final severity assessment."
                     )
                     self.reasoning_trace.append(f"security: provided {len(semgrep_findings)} Semgrep findings as LLM context")
-                text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id)
+                text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id, agent="security")
                 if response_is_suspicious(text, diff_text):
                     logger.warning("Security agent: suspicious LLM response for PR %s — possible prompt injection", pr_id)
                     self.reasoning_trace.append("security: flagged potential prompt injection for manual review")
@@ -247,7 +247,7 @@ class SecurityAgent(BaseAgent):
         from prguard_ai.reliability.circuit_breaker import CircuitBreakerError
         from prguard_ai.llm.client import TokenBudgetExceededError
         try:
-            text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id)
+            text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id, agent="security")
 
             # Parse refined response
             clean = _strip_markdown_fence(text)
