@@ -117,11 +117,27 @@ def _build_llm_input(
     return prompt
 
 
-def _resolve_context_file_path(file_path: str, sandbox_path: str | None) -> Path:
+def _resolve_context_file_path(file_path: str, sandbox_path: str | None) -> Path | None:
+    """Map a diff path to a file inside the review sandbox, or None.
+
+    Diff paths are attacker-controlled. Without a sandbox (public reviews) nothing
+    on disk belongs to the caller, so no file is read at all; with one, absolute
+    paths, ``..`` escapes and symlinks leading outside the sandbox are refused.
+    """
+    if not sandbox_path:
+        return None
     candidate = Path(file_path)
-    if candidate.is_absolute() or not sandbox_path:
-        return candidate
-    return Path(sandbox_path) / candidate
+    if candidate.is_absolute():
+        return None
+    root = Path(sandbox_path).resolve()
+    try:
+        resolved = (root / candidate).resolve()
+        resolved.relative_to(root)
+    except (OSError, ValueError):
+        return None
+    if not resolved.is_file():
+        return None
+    return resolved
 
 
 def _strip_markdown_fence(raw: str) -> str:
@@ -194,7 +210,7 @@ class LogicAgent(BaseAgent):
                 first_add = next((l for l in h.lines if l.new_lineno is not None), None)
                 if first_add is not None and first_add.new_lineno is not None:
                     ctx_path = _resolve_context_file_path(h.file_path, sandbox_path)
-                    ctx = extract_context_lines(ctx_path, first_add.new_lineno, window=10)
+                    ctx = extract_context_lines(ctx_path, first_add.new_lineno, window=10) if ctx_path else []
                     if ctx:
                         context_snippets.append(f"# {h.file_path}:{first_add.new_lineno}\n" + "\n".join(ctx[:40]))
 
@@ -238,7 +254,7 @@ class LogicAgent(BaseAgent):
             try:
                 semgrep_findings = (tool_outputs.get("semgrep_scan") or {}).get("findings", [])
                 prompt = _build_llm_input(diff_text, context_snippets, ast_summary, semgrep_findings=semgrep_findings)
-                text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id)
+                text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id, agent="logic")
                 if response_is_suspicious(text, diff_text):
                     logger.warning("Logic agent: suspicious LLM response for PR %s — possible prompt injection", pr_id)
                     self.reasoning_trace.append("logic: flagged potential prompt injection for manual review")
@@ -300,7 +316,7 @@ class LogicAgent(BaseAgent):
         from prguard_ai.reliability.circuit_breaker import CircuitBreakerError
         from prguard_ai.llm.client import TokenBudgetExceededError
         try:
-            text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id)
+            text, _usage = generate_analysis(prompt, max_tokens=MAX_TOKENS_PER_AGENT, pr_id=pr_id, agent="logic")
 
             # Parse refined response
             clean = _strip_markdown_fence(text)
