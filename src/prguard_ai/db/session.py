@@ -14,19 +14,32 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-# Adjust database URL scheme if necessary for asyncpg
-db_url = settings.database_url
-if db_url.startswith("postgresql://"):
-    db_url = db_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+def normalize_database_url(raw: str) -> str:
+    """Map sync driver URLs onto their async equivalents."""
+    if raw.startswith("postgres://"):
+        raw = raw.replace("postgres://", "postgresql+asyncpg://", 1)
+    elif raw.startswith("postgresql://"):
+        raw = raw.replace("postgresql://", "postgresql+asyncpg://", 1)
+    elif raw.startswith("sqlite:///"):
+        raw = raw.replace("sqlite:///", "sqlite+aiosqlite:///", 1)
+    return raw
+
+
+def engine_kwargs(url: str) -> dict[str, Any]:
+    if url.startswith("sqlite"):
+        # SQLite (single-container deployments such as Hugging Face Spaces).
+        # NullPool: reviews run on worker threads with their own event loops, and
+        # pooled aiosqlite connections must not be shared across loops.
+        from sqlalchemy.pool import NullPool
+
+        return {"connect_args": {"check_same_thread": False}, "poolclass": NullPool, "future": True}
+    return {"pool_pre_ping": True, "pool_size": 10, "max_overflow": 20, "future": True}
+
+
+db_url = normalize_database_url(settings.database_url)
 
 # Initialize asynchronous engine and sessionmaker
-engine = create_async_engine(
-    db_url,
-    pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
-    future=True,
-)
+engine = create_async_engine(db_url, **engine_kwargs(db_url))
 
 async_session = async_sessionmaker(
     engine,
