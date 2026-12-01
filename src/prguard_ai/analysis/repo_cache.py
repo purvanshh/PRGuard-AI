@@ -46,11 +46,22 @@ def _get_dir_size(path: Path) -> int:
     return total
 
 
+def _meta_path(repo_dir: Path) -> Path:
+    """Bookkeeping lives beside the clone, never inside the repo-controlled tree.
+
+    A file inside the working tree could be a committed symlink, which would
+    redirect our write to any path the worker can reach.
+    """
+    return repo_dir.parent / f".{repo_dir.name}.last_accessed"
+
+
 def _touch_last_accessed(repo_dir: Path) -> None:
     """Update last accessed timestamp for a repository cache."""
     try:
-        last_accessed_file = repo_dir / ".last_accessed"
-        last_accessed_file.write_text(str(time.time()), encoding="utf-8")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(_meta_path(repo_dir), flags, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(str(time.time()))
     except Exception as e:
         logger.warning("Failed to update access time for %s: %s", repo_dir, e)
 
@@ -58,9 +69,9 @@ def _touch_last_accessed(repo_dir: Path) -> None:
 def _get_last_accessed(repo_dir: Path) -> float:
     """Get last accessed timestamp for a repository cache."""
     try:
-        last_accessed_file = repo_dir / ".last_accessed"
-        if last_accessed_file.exists():
-            return float(last_accessed_file.read_text(encoding="utf-8").strip())
+        meta = _meta_path(repo_dir)
+        if meta.is_file() and not meta.is_symlink():
+            return float(meta.read_text(encoding="utf-8").strip())
     except Exception:
         pass
     # Fallback to directory mtime
@@ -102,6 +113,7 @@ def evict_lru_cache() -> None:
         logger.info("Evicting cached repository: %s (Size: %s bytes)", r["path"].name, r["size"])
         try:
             shutil.rmtree(r["path"], ignore_errors=True)
+            _meta_path(r["path"]).unlink(missing_ok=True)
             total_bytes -= r["size"]
         except Exception as e:
             logger.error("Failed to delete cache path %s: %s", r["path"], e)

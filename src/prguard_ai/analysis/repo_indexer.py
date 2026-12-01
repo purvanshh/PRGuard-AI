@@ -20,10 +20,25 @@ _FUNCTION_PATTERN = re.compile(
 )
 
 
+def collection_for(repository: str) -> str:
+    """One collection per repository, so retrieval can never cross tenants."""
+    digest = hashlib.sha256(repository.encode("utf-8")).hexdigest()[:24]
+    return f"{DEFAULT_COLLECTION}_{digest}"
+
+
 def _chunks_from_repo(repo_path: Path, max_chars: int = 1500) -> List[dict]:
     chunks: List[dict] = []
+    root = repo_path.resolve()
     for file_path in repo_path.rglob("*"):
-        if not file_path.is_file():
+        # Never follow links out of the clone: a committed symlink could point at
+        # /proc/self/environ or any server file.
+        if file_path.is_symlink() or not file_path.is_file():
+            continue
+        try:
+            file_path.resolve().relative_to(root)
+            if file_path.stat().st_size > 1_000_000:
+                continue
+        except (OSError, ValueError):
             continue
         suffix = file_path.suffix.lower()
         if suffix not in {".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".rs", ".java", ".kt", ".swift"}:
@@ -113,17 +128,21 @@ def index_repository(repo_path: str | Path, collection_name: str = DEFAULT_COLLE
     )
 
 
-def initialize_repo_index(repo_path: str | Path, collection_name: str = DEFAULT_COLLECTION) -> None:
-    index_repository(repo_path, collection_name)
+def initialize_repo_index(repo_path: str | Path, repository: str | None = None) -> None:
+    if not repository:
+        return
+    index_repository(repo_path, collection_for(repository))
 
 
 def retrieve_similar_code(
     snippet: str,
-    collection_name: str = DEFAULT_COLLECTION,
+    repository: str | None = None,
     n_results: int = 5,
 ) -> Iterable[Tuple[str, str]]:
-    if not snippet.strip():
+    """Similar code from *this* repository's own index; nothing without one."""
+    if not snippet.strip() or not repository:
         return []
+    collection_name = collection_for(repository)
     try:
         collection = _get_or_create_collection(collection_name)
         results = collection.query(query_texts=[snippet], n_results=n_results)
@@ -139,4 +158,4 @@ def retrieve_similar_code(
         return []
 
 
-__all__ = ["index_repository", "initialize_repo_index", "retrieve_similar_code", "DEFAULT_COLLECTION"]
+__all__ = ["index_repository", "initialize_repo_index", "retrieve_similar_code", "collection_for", "DEFAULT_COLLECTION"]

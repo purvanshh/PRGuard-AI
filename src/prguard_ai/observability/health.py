@@ -78,7 +78,7 @@ def check_chromadb() -> str:
     try:
         from prguard_ai.analysis.repo_indexer import retrieve_similar_code
         # retrieve_similar_code returns an iterable
-        list(retrieve_similar_code("ping"))
+        list(retrieve_similar_code("ping", repository="__healthcheck__"))
         return "healthy"
     except Exception as e:
         logger.warning("Health check: ChromaDB failed: %s", e)

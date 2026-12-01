@@ -4,6 +4,8 @@ import os
 import shutil
 import subprocess
 import time
+
+from prguard_ai.analysis.repo_cache import _meta_path
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -57,7 +59,9 @@ def test_get_cached_repo_fresh(mock_run, temp_cache_dir):
 
     assert repo_dir.exists()
     assert repo_dir.name == "owner__repo"
-    assert (repo_dir / ".last_accessed").exists()
+    from prguard_ai.analysis.repo_cache import _meta_path
+    assert _meta_path(repo_dir).exists()
+    assert not (repo_dir / ".last_accessed").exists()
 
     # Check git clone was called
     mock_run.assert_called_once()
@@ -116,17 +120,17 @@ def test_evict_lru_cache(temp_cache_dir):
         repo1 = temp_cache_dir / "repo1"
         repo1.mkdir(parents=True)
         (repo1 / "dummy.txt").write_text("x" * 600, encoding="utf-8") # 600 bytes
-        (repo1 / ".last_accessed").write_text(str(time.time() - 100), encoding="utf-8")
+        _meta_path(repo1).write_text(str(time.time() - 100), encoding="utf-8")
 
         repo2 = temp_cache_dir / "repo2"
         repo2.mkdir(parents=True)
         (repo2 / "dummy.txt").write_text("y" * 600, encoding="utf-8") # 600 bytes
-        (repo2 / ".last_accessed").write_text(str(time.time() - 200), encoding="utf-8") # Oldest
+        _meta_path(repo2).write_text(str(time.time() - 200), encoding="utf-8") # Oldest
 
         repo3 = temp_cache_dir / "repo3"
         repo3.mkdir(parents=True)
         (repo3 / "dummy.txt").write_text("z" * 100, encoding="utf-8") # 100 bytes
-        (repo3 / ".last_accessed").write_text(str(time.time()), encoding="utf-8") # Newest
+        _meta_path(repo3).write_text(str(time.time()), encoding="utf-8") # Newest
 
         # Current total size = ~1300 bytes > 1000 bytes.
         # Calling evict_lru_cache should evict repo2 (oldest) first.
@@ -176,3 +180,18 @@ def test_clone_repository_size_limits_exceeded(mock_get_cached, tmp_path):
     with patch("prguard_ai.analysis.repo_sandbox.SANDBOX_ROOT", tmp_path / "sandbox"):
         with pytest.raises(RepoSandboxError, match="File too large"):
             clone_repository("https://github.com/owner/repo", 42, "owner/repo")
+
+
+def test_touch_last_accessed_does_not_follow_repo_symlink(tmp_path):
+    from prguard_ai.analysis.repo_cache import _touch_last_accessed
+
+    victim = tmp_path / "victim.txt"
+    victim.write_text("ORIGINAL", encoding="utf-8")
+    repo_dir = tmp_path / "cache" / "owner__repo"
+    repo_dir.mkdir(parents=True)
+    (repo_dir / ".last_accessed").symlink_to(victim)  # committed by the repository
+
+    _touch_last_accessed(repo_dir)
+
+    assert victim.read_text(encoding="utf-8") == "ORIGINAL"
+    assert _meta_path(repo_dir).is_file()
