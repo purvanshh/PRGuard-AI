@@ -1,13 +1,13 @@
 style:
-  simple: deepseek-v4-flash
-  complex: deepseek-v4-flash
-  max_tokens: 768
+  simple: gpt-5.4-mini
+  complex: gpt-5.4-mini
+  max_tokens: 1024
 logic:
-  simple: deepseek-v4-flash
-  complex: deepseek-v4-flash
-  max_tokens: 1536
-security:
-  simple: deepseek-v4-flash
-  complex: deepseek-v4-flash
+  simple: gpt-5.4-mini
+  complex: gpt-5.4-mini
   max_tokens: 2048
-fallback_chain: [deepseek-v4-flash, local/offline]
+security:
+  simple: gpt-5.4-mini
+  complex: gpt-5.4-mini
+  max_tokens: 2048
+fallback_chain: [gpt-5.4-mini, local/offline]

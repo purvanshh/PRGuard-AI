@@ -16,10 +16,12 @@ import redis
 from prguard_ai.config.settings import settings
 
 
+_MODEL = settings.llm_model
+
 DEFAULT_MODEL_CONFIG = {
-    "style": {"simple": "deepseek-v4-flash", "complex": "deepseek-v4-flash", "max_tokens": 768},
-    "logic": {"simple": "deepseek-v4-flash", "complex": "deepseek-v4-flash", "max_tokens": 1536},
-    "security": {"simple": "deepseek-v4-flash", "complex": "deepseek-v4-flash", "max_tokens": 2048},
+    "style": {"simple": _MODEL, "complex": _MODEL, "max_tokens": 1024},
+    "logic": {"simple": _MODEL, "complex": _MODEL, "max_tokens": 2048},
+    "security": {"simple": _MODEL, "complex": _MODEL, "max_tokens": 2048},
 }
 
 
@@ -40,7 +42,7 @@ class SemanticCache:
 
     def __init__(
         self,
-        threshold: float = 0.82,
+        threshold: float = 1.0,
         *,
         ttl_seconds: int = 24 * 60 * 60,
         max_entries: int = 10_000,
@@ -55,16 +57,29 @@ class SemanticCache:
         self.prompt_version = prompt_version
         self._redis = redis_client
         self._entries: OrderedDict[str, dict] = OrderedDict()
+        self._redis_disabled_until = 0.0
 
     def _client(self) -> object | None:
         if self._redis is not None:
             return self._redis
+        if self._redis_disabled_until > time.time():
+            return None
+        if settings.redis_mode.lower() == "memory":
+            # In single-container deployments the bounded in-process dict is the cache.
+            return None
         try:
-            self._redis = redis.Redis.from_url(settings.redis_url, decode_responses=True)
+            self._redis = redis.Redis.from_url(
+                settings.redis_url,
+                decode_responses=True,
+                socket_timeout=settings.redis_socket_timeout,
+                socket_connect_timeout=settings.redis_socket_timeout,
+            )
             self._redis.ping()
             return self._redis
         except Exception:
             self._redis = None
+            # Avoid paying a connection timeout on every call when Redis is down.
+            self._redis_disabled_until = time.time() + 60
             return None
 
     def _fingerprint(self, prompt: str) -> str:
@@ -111,7 +126,32 @@ class SemanticCache:
             return None
         return data
 
+    def _exact_get(self, prompt: str) -> tuple[str, dict] | None:
+        key = self._redis_key(prompt)
+        client = self._client()
+        data = None
+        if client is not None:
+            try:
+                data = self._unpack(client.get(key))
+            except Exception:
+                self._redis = None
+        if data is None:
+            entry = self._entries.get(key)
+            if entry and entry["expires_at"] > time.time():
+                self._entries.move_to_end(key)
+                data = entry
+        if not data:
+            return None
+        meta = dict(data.get("meta", {}))
+        meta["cache_hit"] = True
+        meta["cache_similarity"] = 1.0
+        return str(data.get("response", "")), meta
+
     def get(self, prompt: str) -> tuple[str, dict] | None:
+        # Fuzzy matching across different diffs can return another PR's findings,
+        # so threshold >= 1.0 (the default) means exact prompt matches only.
+        if self.threshold >= 1.0:
+            return self._exact_get(prompt)
         embedding = self._embed(prompt)
         client = self._client()
         if client is not None:
@@ -235,7 +275,7 @@ class ModelRouter:
         normalized_agent = agent.lower()
         agent_config = self.config.get(normalized_agent, self.config["logic"])
         complexity = self.assess_complexity(prompt)
-        model = agent_config.get(complexity, agent_config.get("simple", "deepseek-v4-flash"))
+        model = agent_config.get(complexity, agent_config.get("simple", settings.llm_model))
         max_tokens = int(agent_config.get("max_tokens", 1024))
         return RouteDecision(normalized_agent, complexity, str(model), max_tokens)
 
