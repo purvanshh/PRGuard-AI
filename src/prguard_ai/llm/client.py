@@ -18,7 +18,17 @@ from prguard_ai.config.settings import settings
 from prguard_ai.observability.logging import log_llm_usage
 from prguard_ai.observability.metrics import LLM_TOKENS_USED
 from prguard_ai.observability.tracing import get_tracer
-from prguard_ai.cost.budget_manager import add_usage, check_budget
+from prguard_ai.cost.budget_manager import (
+    GLOBAL_BUCKET,
+    add_tokens,
+    add_usage,
+    check_budget,
+    check_global_budget,
+    check_token_budget,
+    reconcile_tokens,
+    reserve_tokens,
+    PUBLIC_COST_BUCKET,
+)
 from prguard_ai.reliability.circuit_breaker import llm_breaker, CircuitBreakerError
 from prguard_ai.schemas.agent_output import AgentOutput, Issue
 from prguard_ai.task_queue.redis_client import get_redis, RedisClientError
@@ -65,6 +75,46 @@ class LLMCoordinatorResponse(BaseModel):
     critiques: dict[str, str]
 
 
+def is_reasoning_model(model: str) -> bool:
+    """GPT-5 and o-series models use max_completion_tokens and reasoning_effort."""
+    m = model.lower().rsplit("/", 1)[-1]
+    return m.startswith(("gpt-5", "o1", "o3", "o4"))
+
+
+def build_completion_kwargs(
+    model: str,
+    max_tokens: int,
+    temperature: float | None = None,
+) -> Dict[str, Any]:
+    """Return token/sampling kwargs appropriate for the target model family."""
+    if not is_reasoning_model(model):
+        kwargs: Dict[str, Any] = {"max_tokens": max_tokens}
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+        return kwargs
+
+    effort = (settings.llm_reasoning_effort or "").strip().lower()
+    kwargs = {"max_completion_tokens": max_tokens}
+    if effort and effort != "none":
+        kwargs["reasoning_effort"] = effort
+        kwargs["max_completion_tokens"] = max_tokens + max(0, settings.llm_reasoning_headroom)
+    else:
+        kwargs["reasoning_effort"] = "none"
+        # Sampling controls are only accepted when reasoning is disabled.
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+    return kwargs
+
+
+def system_prompt() -> str:
+    return (
+        "You are PRGuard, a precise senior code reviewer. "
+        "Respond only with valid JSON as instructed by the user message. "
+        "When the instructions ask for a JSON array of issues, return an object "
+        'of the form {"issues": [...]} instead.'
+    )
+
+
 class LLMClient:
     def __init__(
         self,
@@ -79,16 +129,9 @@ class LLMClient:
         self.token_budget = token_budget
         self.call_count = 0
 
-        if self.provider == "deepseek":
-            self.client = openai.OpenAI(
-                api_key=settings.deepseek_api_key,
-                base_url=settings.llm_base_url,
-            )
-        elif self.provider == "openai":
-            self.client = openai.OpenAI(api_key=settings.openai_api_key)
-            self.model = settings.llm_model
-        else:
+        if self.provider not in {"openai", "deepseek"}:
             raise ValueError(f"Unknown LLM provider: {self.provider}")
+        self.client = openai.OpenAI(**_client_kwargs())
 
     def _get_model(self) -> str:
         return self.model
@@ -109,14 +152,13 @@ class LLMClient:
                     {"role": "system", "content": "You are a code review agent."},
                     {"role": "user", "content": prompt},
                 ],
-                max_tokens=max_tokens or self.max_tokens,
-                temperature=self.temperature,
+                **build_completion_kwargs(self._get_model(), max_tokens or self.max_tokens, self.temperature),
                 **kwargs,
             )
             self.call_count += 1
             return response.choices[0].message.content or ""
         except openai.RateLimitError:
-            logger.warning("DeepSeek rate limit hit")
+            logger.warning("LLM rate limit hit (provider=%s)", self.provider)
             raise
         except openai.OpenAIError as e:
             logger.error(f"LLM API error: {type(e).__name__}: {e}")
@@ -139,8 +181,7 @@ class LLMClient:
                     {"role": "user", "content": prompt},
                 ],
                 response_format=response_schema,
-                temperature=self.temperature,
-                max_tokens=self.max_tokens,
+                **build_completion_kwargs(model, self.max_tokens, self.temperature),
             )
             self.call_count += 1
             return response.choices[0].message.parsed
@@ -166,7 +207,7 @@ class LLMClient:
             model=self.model,
             messages=[{"role": "user", "content": augmented_prompt}],
             response_format={"type": "json_object"},
-            temperature=self.temperature,
+            **build_completion_kwargs(self.model, self.max_tokens, self.temperature),
         )
         raw = response.choices[0].message.content
         return response_schema.model_validate_json(raw)
@@ -226,9 +267,32 @@ def parse_agent_issues(raw: str) -> list[Issue]:
     if not stripped:
         return []
     data = json.loads(stripped)
+    if isinstance(data, dict):
+        # JSON mode forces an object; accept {"issues": [...]} and similar wrappers.
+        for key in ("issues", "findings", "results", "vulnerabilities", "items"):
+            if isinstance(data.get(key), list):
+                data = data[key]
+                break
+        else:
+            lists = [v for v in data.values() if isinstance(v, list)]
+            if len(lists) == 1:
+                data = lists[0]
+            elif not data or {"line", "message"} <= set(data):
+                data = [data] if data else []
     if not isinstance(data, list):
         raise ValueError("Expected LLM JSON array response.")
-    return [Issue.validate_and_sanitize(item) for item in data]
+    issues: list[Issue] = []
+    for item in data:
+        if isinstance(item, dict):
+            item = dict(item)
+            try:
+                item["line"] = max(1, int(item.get("line") or 1))
+            except (TypeError, ValueError):
+                item["line"] = 1
+            item.setdefault("evidence", "")
+            item.setdefault("confidence_source", "llm_reasoning")
+        issues.append(Issue.validate_and_sanitize(item))
+    return issues
 
 
 def parse_agent_output(raw: str) -> AgentOutput:
@@ -243,8 +307,8 @@ def parse_agent_output(raw: str) -> AgentOutput:
 
 
 def calculate_llm_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
-    prompt_rate = 0.5 / 1_000_000
-    completion_rate = 2.0 / 1_000_000
+    prompt_rate = settings.llm_input_price_per_m / 1_000_000
+    completion_rate = settings.llm_output_price_per_m / 1_000_000
 
     m = model.lower()
     if "deepseek" in m:
@@ -255,23 +319,32 @@ def calculate_llm_cost(model: str, prompt_tokens: int, completion_tokens: int) -
     return float(round(cost, 6))
 
 
-def _get_client() -> openai.OpenAI:
+def _client_kwargs() -> Dict[str, Any]:
     provider = settings.llm_provider
-    if provider == "deepseek":
-        api_key = settings.deepseek_api_key
-        if not api_key:
-            raise RuntimeError("DEEPSEEK_API_KEY is not configured.")
-        return openai.OpenAI(
-            base_url=settings.llm_base_url,
-            api_key=api_key,
-        )
-    elif provider == "openai":
-        api_key = settings.openai_api_key
-        if not api_key:
-            raise RuntimeError("OPENAI_API_KEY is not configured.")
-        return openai.OpenAI(api_key=api_key)
-    else:
+    kwargs: Dict[str, Any] = {"api_key": settings.active_llm_api_key, "timeout": 120.0, "max_retries": 1}
+    if settings.llm_base_url:
+        kwargs["base_url"] = settings.llm_base_url
+    elif provider == "deepseek":
+        kwargs["base_url"] = "https://api.deepseek.com/v1"
+    return kwargs
+
+
+_CLIENT_SINGLETON: openai.OpenAI | None = None
+
+
+def _get_client() -> openai.OpenAI:
+    global _CLIENT_SINGLETON
+    provider = settings.llm_provider
+    if provider not in {"openai", "deepseek"}:
         raise RuntimeError(f"Unknown LLM provider: {provider}")
+    if not settings.active_llm_api_key:
+        key_name = "DEEPSEEK_API_KEY" if provider == "deepseek" else "OPENAI_API_KEY"
+        raise RuntimeError(f"{key_name} is not configured.")
+    if _CLIENT_SINGLETON is None:
+        with _LOCK:
+            if _CLIENT_SINGLETON is None:
+                _CLIENT_SINGLETON = openai.OpenAI(**_client_kwargs())
+    return _CLIENT_SINGLETON
 
 
 def _check_and_update_budget(pr_id: str | None, requested_tokens: int) -> None:
@@ -288,7 +361,7 @@ def _check_and_update_budget(pr_id: str | None, requested_tokens: int) -> None:
                     used = int(used_val) if used_val is not None else 0
                     if used >= settings.max_tokens_per_pr:
                         raise TokenBudgetExceededError("Token budget for this PR has been exhausted.")
-                    allowed = min(requested_tokens, settings.max_tokens_per_request)
+                    allowed = requested_tokens
                     remaining = settings.max_tokens_per_pr - used
                     if allowed > remaining:
                         allowed = remaining
@@ -307,7 +380,7 @@ def _check_and_update_budget(pr_id: str | None, requested_tokens: int) -> None:
             used = _PR_TOKEN_USAGE.get(pr_id, 0)
             if used >= settings.max_tokens_per_pr:
                 raise TokenBudgetExceededError("Token budget for this PR has been exhausted.")
-            allowed = min(requested_tokens, settings.max_tokens_per_request)
+            allowed = requested_tokens
             remaining = settings.max_tokens_per_pr - used
             if allowed > remaining:
                 allowed = remaining
@@ -326,7 +399,7 @@ def generate_analysis(
 ) -> Tuple[str, Dict[str, Any]]:
     offline_mode = settings.prguard_offline_mode
     provider = settings.llm_provider
-    api_key = settings.deepseek_api_key if provider == "deepseek" else settings.openai_api_key
+    api_key = settings.active_llm_api_key
     route = model_router.route(agent, prompt)
     if model == DEFAULT_MODEL:
         model = route.model
@@ -354,19 +427,54 @@ def generate_analysis(
             "route_complexity": route.complexity,
             "cache_hit": False,
         }
-        semantic_cache.set(f"{agent}:{prompt}", "[]", meta)
         return "[]", meta
 
     _get_client()
 
     requested = min(max_tokens, settings.max_tokens_per_request)
-    _check_and_update_budget(pr_id, requested)
+    # Charge the prompt as well as the completion: every agent prompt embeds the
+    # whole diff, so the prompt is where almost all of the tokens are.
+    estimated_prompt = (len(system_prompt()) + len(prompt)) // 3
+    reservation = estimated_prompt + requested
+    _check_and_update_budget(pr_id, reservation)
 
     repo_name: str | None = None
+    is_public = False
     if pr_id and "#" in pr_id:
-        repo_name = pr_id.split("#", 1)[0]
+        prefix, rest = pr_id.split("#", 1)
+        # Public-API jobs carry a ':<job>' suffix. They get their own cost bucket so
+        # an anonymous caller can never drain an installed repository's allocation.
+        is_public = ":" in rest
+        repo_name = PUBLIC_COST_BUCKET if is_public else prefix
     if repo_name and not check_budget(repo_name):
         raise TokenBudgetExceededError("LLM cost budget exceeded")
+    if not check_global_budget():
+        raise TokenBudgetExceededError("Global daily LLM cost budget exceeded")
+    if not check_token_budget() or not reserve_tokens(reservation, public=is_public):
+        raise TokenBudgetExceededError("Global daily LLM token budget exceeded")
+    try:
+        return _call_with_retries(
+            model, prompt, requested, temperature, expect_json, pr_id, agent, route, repo_name,
+            reservation, is_public,
+        )
+    except BaseException:
+        reconcile_tokens(reservation, 0, public=is_public)
+        raise
+
+
+def _call_with_retries(
+    model: str,
+    prompt: str,
+    requested: int,
+    temperature: float,
+    expect_json: bool,
+    pr_id: str | None,
+    agent: str,
+    route: Any,
+    repo_name: str | None,
+    reservation: int,
+    is_public: bool,
+) -> Tuple[str, Dict[str, Any]]:
 
     last_error: Exception | None = None
     with _TRACER.start_as_current_span("llm_call") as span:
@@ -380,11 +488,10 @@ def generate_analysis(
                 request_kwargs = {
                     "model": model,
                     "messages": [
-                        {"role": "system", "content": "Reasoning: low"},
+                        {"role": "system", "content": system_prompt()},
                         {"role": "user", "content": prompt},
                     ],
-                    "max_tokens": requested,
-                    "temperature": temperature,
+                    **build_completion_kwargs(model, requested, temperature),
                 }
                 if expect_json:
                     request_kwargs["response_format"] = {"type": "json_object"}
@@ -432,8 +539,12 @@ def generate_analysis(
                         logger.warning("Failed to log LLM usage to PostgreSQL: %s", e)
                 if repo_name:
                     add_usage(repo_name, estimated_cost)
+                add_usage(GLOBAL_BUCKET, estimated_cost)
                 LLM_TOKENS_USED.labels(agent=agent, model=model).inc(total_tokens)
                 semantic_cache.set(f"{agent}:{prompt}", message, meta)
+                # Last step: swap the reservation for real usage. Nothing after this
+                # can raise, so the caller's release-on-error never double-counts.
+                reconcile_tokens(reservation, total_tokens, public=is_public)
                 return message, meta
             except CircuitBreakerError:
                 raise
@@ -472,6 +583,8 @@ __all__ = [
     "parse_agent_output",
     "generate_analysis",
     "check_llm_health",
+    "build_completion_kwargs",
+    "is_reasoning_model",
     "DEFAULT_MODEL",
     "MAX_TOKENS_PER_REQUEST",
     "MAX_TOKENS_PER_PR",
@@ -491,7 +604,7 @@ def check_llm_health() -> str:
 
     offline_mode = settings.prguard_offline_mode
     provider = settings.llm_provider
-    api_key = settings.deepseek_api_key if provider == "deepseek" else settings.openai_api_key
+    api_key = settings.active_llm_api_key
     if offline_mode:
         _last_llm_health_status = "offline"
         _last_llm_health_check = now
@@ -506,7 +619,7 @@ def check_llm_health() -> str:
         client.chat.completions.create(
             model=DEFAULT_MODEL,
             messages=[{"role": "user", "content": "ping"}],
-            max_tokens=5,
+            **build_completion_kwargs(DEFAULT_MODEL, 16),
         )
         _last_llm_health_status = "connected"
     except Exception as exc:
