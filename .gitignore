@@ -8,6 +8,7 @@ __pycache__/
 # Virtual environments
 .venv/
 venv/
+.venv-test/
 env/
 
 # Environment & secrets
@@ -55,3 +56,7 @@ prguard_logs.sqlite
 *.db
 *.sqlite
 
+
+# Local tool state (design checks, Claude Code local settings)
+.taste-skill/
+.claude/settings.local.json
