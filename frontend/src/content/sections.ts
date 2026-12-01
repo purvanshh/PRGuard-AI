@@ -1,0 +1,182 @@
+/*
+  Static page markup, written as the design kit writes it (class, data-* attributes), so the kit's own
+  scripts own these nodes after load. React renders each block once with dangerouslySetInnerHTML and
+  never reconciles inside it. The live reviewer (ReviewApp) is the one React-owned island, in #review.
+
+  Voice: the founder's letter. "I" is the maker; the product is the subject of feature lines. Every
+  figure comes from the project's own README (evaluation, limits) or its code (rule count, limits).
+*/
+
+const ARROW = `<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg>`;
+export const MAIN_ACTION = "Review a pull request";
+export const REPO_URL = "https://github.com/purvanshh/PRGuard-AI";
+
+/* nav-centre (dealt): the words in the middle, the logo left, the main action right */
+export const NAV = `
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top"><span class="mark" data-mark="ring" aria-hidden="true"></span>PRGuard AI</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="#review">Review</a></div>
+      <div class="nav__item"><a class="nav__link" href="#agents">Agents</a></div>
+      <div class="nav__item"><a class="nav__link" href="#results">Results</a></div>
+      <div class="nav__item"><a class="nav__link" href="#questions">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="#review">${MAIN_ACTION}</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>`;
+
+/* hero: centred (dealt). The window is a real result: PRGuard's review of psf/requests#6710. Its loop
+   (data-ly-steps) brings in the agents' line, the finding and its actions, as the review does. */
+export const HERO = `
+    <div class="wrap"><div class="hero-text">
+      <div class="hero__c">
+        <a class="pill" href="#questions"><span>Now on GPT-5.4 mini</span><span class="muted pill__more">Read what changed</span></a>
+        <h1 id="hero-h" aria-label="AI reviewer for GitHub pull requests"><span class="ly-mark" aria-hidden="true"></span> AI reviewer for GitHub pull requests</h1>
+        <p class="hero__lead">Three agents read a diff for security holes, logic bugs and style, then rank what they agree on.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="#review">${MAIN_ACTION}${ARROW}</a><a class="btn btn--secondary" href="${REPO_URL}">Read the source</a></div>
+      </div>
+      <div class="hero__window" data-fx="painterly-landscape" data-fx-seed="11" role="img" aria-label="PRGuard's review of psf/requests pull request 6710: the logic agent flags that send() now skips subclasses overriding _get_connection()">
+        <div class="ly-piece d-win d-win--dark" aria-hidden="true">
+          <div class="d-win__bar"><span class="d-win__dots"><i></i><i></i><i></i></span><span><b>psf/requests</b> · #6710</span><span class="sp"></span><span>GitHub · gpt-5.4-mini</span></div>
+          <div class="d-win__body">
+            <div class="inbox">
+              <div class="q">Search pull requests</div>
+              <div class="t is-on"><i>PS</i><b>#6710</b><time>+31 &minus;6</time><span>Move _get_connection to get_connection_with_tls_context</span></div>
+              <div class="t"><i>PY</i><b>#152523</b><time>+123 &minus;1</time><span>Limit trailer lines read by http.client</span></div>
+              <div class="t"><i>DJ</i><b>#17000</b><time>+6 &minus;3</time><span>Updated asgiref dependency</span></div>
+            </div>
+            <div class="convo">
+              <div class="d-diff">
+                <div class="ln"><i>551</i><code>try:</code></div>
+                <div class="ln is-del"><i>552</i><code>  conn = self._get_connection(request, verify, proxies, cert)</code></div>
+                <div class="ln is-add"><i>552</i><code>  conn = self.get_connection_with_tls_context(</code></div>
+                <div class="ln is-add"><i>553</i><code>      request, verify, proxies=proxies, cert=cert)</code></div>
+              </div>
+              <div class="d-chat" data-ly-steps="900">
+                <div class="d-tool" data-step>Security, logic and style agents reading adapters.py</div>
+                <div class="d-msg d-msg--bot" data-step><b class="sev">High</b> send() now calls the new helper, so adapters that override _get_connection() are skipped.<small>Logic agent · rule-based and LLM-reasoned</small></div>
+                <div class="acts" data-step><span>Copy as PR comment</span><span>Open file</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></div>`;
+
+export const REVIEW_HEAD = `
+          <h2 id="review-h" class="span-5">Review any public pull request</h2>
+          <p class="span-6 start-7">I wrote PRGuard for the reviews I rush at the end of a long day. Paste a GitHub link, or the output of git diff for private code. <a class="link" href="#agents">How it works</a></p>`;
+
+const LANES = JSON.stringify({
+  layout: "lanes",
+  alt: "A pull request's diff goes to PRGuard, which hands it to the security, logic and style agents at once.",
+  input: { label: "Diff", icon: "github", sub: "From GitHub" },
+  core: { label: "PRGuard", icon: "ui:shield" },
+  lanes: [
+    { label: "Security", icon: "ui:lock", done: true, sub: "16 rules, then the model" },
+    { label: "Logic", icon: "ui:git-branch", done: true, sub: "AST checks, then the model" },
+    { label: "Style", icon: "ui:pen-line", done: true, sub: "Lint rules, then the model" },
+  ],
+});
+
+/* split-text-left on the dark band (the page's one inverse ground) */
+export const AGENTS = `
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5">
+          <h2 id="agents-h">How the agents split a review</h2>
+          <p class="t-lead split-copy">Security, logic and style each read the whole diff, rules first and the model second. A coordinator asks for evidence on shaky claims, and the arbitrator merges duplicates and ranks the rest.</p>
+          <p class="split-fact">39 rule checks run before any model call.</p>
+          <a class="link" href="${REPO_URL}/tree/main/src/prguard_ai/agents">Read the agent code</a>
+        </div>
+        <div class="frame frame--split span-6 start-7" data-visual>
+          <div class="dg" data-diagram><script type="application/json">${LANES}</script></div>
+        </div>
+      </div>
+    </div>`;
+
+/* the statement, with the dealt letters-assemble moment */
+export const STATEMENT = `
+    <div class="wrap">
+      <h2 id="statement-h" class="mo-la__type">Scores you can check</h2>
+      <p class="mo-la__sub">Most AI reviewers hand you a confidence like 0.87, and I never knew what that number meant. PRGuard shows its evidence instead: which finding came from a rule, which from the model, and which was checked against your code.</p>
+      <p class="statement__sign">Purvansh Sahu, who builds PRGuard</p>
+    </div>`;
+
+const EVAL_RUN = `
+<div class="ui ui-panel ui-term" data-ui="terminal-run">
+  <div class="ui-term__head">
+    <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="ui-term__title">real_cve_prs</span>
+    <span class="ui-meta">evaluation</span>
+    <span class="ui-spacer"></span>
+  </div>
+  <div class="ui-term__screen" data-term-screen>
+    <div class="ui-term__track" data-term-track>
+      <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~</span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>analyze_real_results.py</span></div>
+      <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>50 of 50 PRs</span></div>
+      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">batch 1, 10 PRs</span><span class="ui-term__n">F1</span><span class="ui-term__t">0.80</span></div>
+      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">batch 2, 40 PRs</span><span class="ui-term__n">F1</span><span class="ui-term__t">0.97</span></div>
+      <div class="ui-term__ln ui-term__gap" data-term-out aria-hidden="true"></div>
+      <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Found</span><span class="ui-term__val">23 of 25</span><span class="ui-term__dim">2 false</span></div>
+      <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Precision</span><span class="ui-term__val">0.92</span><span class="ui-term__dim">recall 0.92</span></div>
+      <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>Done</b><span class="ui-term__dim">F1 0.92</span></div>
+      <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~</span><span class="ui-term__sig">$</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
+    </div>
+  </div>
+</div>`;
+
+/* results: the evaluation, the figures in sentences, beside the run that produced them */
+export const RESULTS = `
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5">
+          <h2 id="results-h">Tested on 50 real security fixes</h2>
+          <p class="t-lead split-copy">I ran PRGuard on 50 merged pull requests that fixed known CVEs in CPython and Node.js, and checked every finding against the CVE.</p>
+          <p class="results__line">It found 23 of the 25 vulnerabilities and raised 2 false alarms. In the second batch of 40 it caught all 17.</p>
+          <p class="results__line">The two it missed came back as empty model responses during a fast batch run, a retry gap I still have to close.</p>
+        </div>
+        <div class="frame frame--split fill span-6 start-7 results__frame" data-fx="painterly-landscape" data-fx-seed="23" data-visual>
+          <div class="stage"><div class="at-rise fit" style="--fit-max:480px;--ax:max(32px, 50% - 240px);--ay:48px;--ay-sm:24px" data-ui-still>${EVAL_RUN}</div></div>
+        </div>
+      </div>
+    </div>`;
+
+const FAQ_ITEMS: [string, string][] = [
+  ["Which languages does the reviewer know best?", "Python. The rule checks and the syntax parsing are written for it; Go, TypeScript and Rust lean on the model with lighter rule support."],
+  ["Does it review private pull requests?", "Not by link. Paste the output of git diff instead, up to 300 KB."],
+  ["Is my pull request stored?", "PRGuard keeps a review in memory for one hour, then drops it. The diff goes to OpenAI with data sharing on, so OpenAI may use it to train models."],
+  ["Can it comment on my pull requests?", "Yes, when you host it as a GitHub App with a webhook."],
+  ["Is the pull request reviewer free?", "Yes, for ten reviews an hour per visitor."],
+];
+
+export const FAQ = `
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-4">
+          <h2 id="questions-h">Questions</h2>
+          <p>Something missing? The issue tracker is open, and I read every one.</p>
+          <a class="link" href="${REPO_URL}/issues">Open an issue on GitHub</a>
+          <div class="built-on">
+            <p class="t-label muted">Built on</p>
+            <ul class="built-on__row">
+              <li><img data-icon="github" src="/assets/icons/github.svg" alt="GitHub" width="36" height="36" loading="lazy"></li>
+              <li><img data-icon="openai" src="/assets/icons/openai.svg" alt="OpenAI" width="36" height="36" loading="lazy"></li>
+              <li><img data-icon="python" src="/assets/icons/python.svg" alt="Python" width="36" height="36" loading="lazy"></li>
+              <li><img data-icon="fastapi" src="/assets/icons/fastapi.svg" alt="FastAPI" width="36" height="36" loading="lazy"></li>
+              <li><img data-icon="hugging-face" src="/assets/icons/hugging-face.svg" alt="Hugging Face" width="36" height="36" loading="lazy"></li>
+            </ul>
+          </div>
+        </div>
+        <div class="faq span-6 start-7">
+          ${FAQ_ITEMS.map(([q, a]) => `<div class="faq__item"><h3>${q}</h3><p>${a}</p></div>`).join("")}
+        </div>
+      </div>
+    </div>`;
+
+export const ACTIONBAR = `<a class="btn btn--primary" href="#review">${MAIN_ACTION}</a>`;
