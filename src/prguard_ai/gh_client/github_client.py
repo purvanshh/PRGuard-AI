@@ -152,9 +152,32 @@ def _is_same_review(existing_body: str, new_body: str) -> bool:
     return existing_body.strip() == _review_body_with_marker(new_body).strip()
 
 
-def _find_existing_review_comment(pr) -> Optional[object]:
+def _authenticated_login(gh) -> Optional[str]:
+    """Login of the identity we post as (None for App installation tokens)."""
+    try:
+        return gh.get_user().login
+    except Exception:
+        return None
+
+
+def _is_own_comment(comment, bot_login: Optional[str]) -> bool:
+    """True only for comments PRGuard itself wrote.
+
+    The marker is public and invisible when rendered, so anyone could paste it;
+    ownership must come from the comment's author, not its body.
+    """
+    user = getattr(comment, "user", None)
+    if bot_login and user is not None and getattr(user, "login", None) == bot_login:
+        return True
+    app = getattr(comment, "performed_via_github_app", None)
+    if settings.github_app_id and app is not None and str(getattr(app, "id", "")) == str(settings.github_app_id):
+        return True
+    return False
+
+
+def _find_existing_review_comment(pr, bot_login: Optional[str] = None) -> Optional[object]:
     for comment in pr.get_issue_comments():
-        if PRGUARD_REVIEW_MARKER in (comment.body or ""):
+        if PRGUARD_REVIEW_MARKER in (comment.body or "") and _is_own_comment(comment, bot_login):
             return comment
     return None
 
@@ -176,13 +199,16 @@ def post_pr_comment(
     pr = repo.get_pull(pr_number)
     logger.info("Posting PR comment to %s#%s", repo_full_name, pr_number)
     marked_body = _review_body_with_marker(body)
-    existing = _find_existing_review_comment(pr)
+    existing = _find_existing_review_comment(pr, _authenticated_login(gh))
     if existing is not None:
         if _is_same_review(existing.body or "", body):
             logger.info("Skipping duplicate PR comment for %s#%s", repo_full_name, pr_number)
             return
-        existing.edit(redact_secrets(marked_body))
-        return
+        try:
+            existing.edit(redact_secrets(marked_body))
+            return
+        except Exception:
+            logger.warning("Could not edit previous PRGuard comment on %s#%s; posting a new one", repo_full_name, pr_number)
     pr.create_issue_comment(redact_secrets(marked_body))
 
 
