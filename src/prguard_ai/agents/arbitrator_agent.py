@@ -6,6 +6,7 @@ import re
 from collections import defaultdict
 from typing import Dict, Iterable, List
 
+from prguard_ai.config.settings import settings
 from prguard_ai.confidence.scoring_engine import (
     aggregate_confidence,
     aggregate_confidence_tier,
@@ -58,14 +59,23 @@ def _issue_tokens(issue: Issue) -> set[str]:
     return {token for token in re.findall(r"[a-z0-9_]+", text) if len(token) > 2}
 
 
-def _issue_similarity(left: Issue, right: Issue) -> float:
+def _cached_tokens(issue: Issue, cache: dict | None) -> set[str]:
+    if cache is None:
+        return _issue_tokens(issue)
+    key = id(issue)
+    if key not in cache:
+        cache[key] = _issue_tokens(issue)
+    return cache[key]
+
+
+def _issue_similarity(left: Issue, right: Issue, _tokens: dict | None = None) -> float:
     line_score = 0.0
     if (left.file_path or "") == (right.file_path or ""):
         distance = abs(left.line - right.line)
         line_score = 1.0 if distance == 0 else max(0.0, 1.0 - (distance / 5.0))
 
-    left_tokens = _issue_tokens(left)
-    right_tokens = _issue_tokens(right)
+    left_tokens = _cached_tokens(left, _tokens)
+    right_tokens = _cached_tokens(right, _tokens)
     if not left_tokens and not right_tokens:
         text_score = 0.0
     else:
@@ -82,18 +92,47 @@ def deduplicate_issues(issues: Iterable[Issue], threshold: float = 0.72, hard_lo
     point at the same location, preventing duplicate PR comments.
     """
     clusters: List[List[Issue]] = []
-    for issue in issues:
-        for cluster in clusters:
-            same_location = (
-                hard_loc_match
-                and (issue.file_path or "") == (cluster[0].file_path or "")
-                and issue.line == cluster[0].line
-            )
-            if same_location or any(_issue_similarity(issue, existing) >= threshold for existing in cluster):
-                cluster.append(issue)
-                break
-        else:
-            clusters.append([issue])
+    tokens: dict = {}
+    # Two issues can only reach `threshold` when they share a file and sit within
+    # `window` lines (text similarity alone contributes at most 0.45). Index
+    # clusters by (file, line) and only compare nearby ones; the result is the
+    # same as the all-pairs scan, but linear instead of quadratic in issue count.
+    if threshold > 0.45:
+        window = int(5 * (1 - (threshold - 0.45) / 0.55)) + 1
+        by_loc: dict = defaultdict(list)  # (file, line) -> [cluster index]
+        for issue in issues:
+            path = issue.file_path or ""
+            candidates = sorted({
+                idx for ln in range(issue.line - window, issue.line + window + 1)
+                for idx in by_loc.get((path, ln), ())
+            })
+            placed = None
+            for idx in candidates:
+                cluster = clusters[idx]
+                same_location = hard_loc_match and path == (cluster[0].file_path or "") and issue.line == cluster[0].line
+                if same_location or any(_issue_similarity(issue, e, tokens) >= threshold for e in cluster):
+                    placed = idx
+                    break
+            if placed is None:
+                clusters.append([issue])
+                placed = len(clusters) - 1
+            else:
+                clusters[placed].append(issue)
+            if placed not in by_loc[(path, issue.line)]:
+                by_loc[(path, issue.line)].append(placed)
+    else:
+        for issue in issues:
+            for cluster in clusters:
+                same_location = (
+                    hard_loc_match
+                    and (issue.file_path or "") == (cluster[0].file_path or "")
+                    and issue.line == cluster[0].line
+                )
+                if same_location or any(_issue_similarity(issue, e, tokens) >= threshold for e in cluster):
+                    cluster.append(issue)
+                    break
+            else:
+                clusters.append([issue])
 
     severity_rank = {"high": 3, "medium": 2, "low": 1}
     merged: List[Issue] = []
@@ -169,6 +208,12 @@ def arbitrate_confidence(context: ReviewContext, partial: bool = False) -> PullR
     overall_confidence = aggregate_confidence_with_weights(successful_outputs)
 
     raw_issues: List[Issue] = [issue for output in successful_outputs for issue in output.issues]
+    cap = settings.max_issues_for_arbitration
+    if cap > 0 and len(raw_issues) > cap:
+        # Keep the most severe findings; an unbounded list makes every later stage
+        # (and the public response) grow with attacker-chosen diff size.
+        rank = {"high": 3, "medium": 2, "low": 1}
+        raw_issues = sorted(raw_issues, key=lambda i: -rank.get(i.severity, 0))[:cap]
     issues = deduplicate_issues(raw_issues, threshold=0.99, hard_loc_match=True)
     disagreements = detect_agent_disagreements(successful_outputs) + resolve_conflicts(successful_outputs)
 
