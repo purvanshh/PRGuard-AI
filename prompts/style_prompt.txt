@@ -12,6 +12,7 @@ Task:
 Response format:
 - Return a JSON array where each element is an object with:
   - "line": integer (line number in the diff or file)
+  - "file_path": string (path of the changed file, exactly as shown after "+++ b/" in the diff)
   - "severity": string, one of "low", "medium", "high"
   - "message": string, concise human-readable description
   - "evidence": string, short code snippet or excerpt

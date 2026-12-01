@@ -49,6 +49,7 @@ COVERAGE AREAS (check ALL of these):
 OUTPUT FORMAT:
 Return a JSON array. Each element must have EXACTLY these fields:
   - "line": integer (line number in the diff)
+  - "file_path": string (path of the changed file, exactly as shown after "+++ b/" in the diff)
   - "severity": string, one of "low", "medium", "high"
   - "message": string, concise human-readable description of the vulnerability
   - "evidence": string, short code snippet or excerpt showing the vulnerable code pattern
