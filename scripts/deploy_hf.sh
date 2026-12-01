@@ -17,7 +17,20 @@ cp "$ROOT/model_router.yaml" "$STAGE/"
 grep -vE '^(pytest|pytest-cov|flake8)$' "$ROOT/requirements.txt" > "$STAGE/requirements.txt"
 rsync -a --exclude '__pycache__' --exclude '*.egg-info' "$ROOT/src" "$ROOT/prompts" "$ROOT/rules" "$STAGE/"
 
-hf upload "$SPACE" "$STAGE" . --repo-type space --commit-message "Deploy PRGuard AI backend"
+# `hf upload` first issues a create-repo call, which HF rejects (402) for Docker
+# Spaces on accounts without PRO even when the Space already exists. upload_folder
+# only commits files, so use it via the Python that ships with the hf CLI.
+HF_PY="$(head -1 "$(readlink -f "$(command -v hf)")" | sed 's/^#!//')"
+"$HF_PY" - "$SPACE" "$STAGE" <<'PY'
+import sys
+from huggingface_hub import HfApi
+
+space, folder = sys.argv[1], sys.argv[2]
+api = HfApi()
+api.space_info(space)  # fails clearly if the Space hasn't been created yet
+api.upload_folder(repo_id=space, repo_type="space", folder_path=folder,
+                  commit_message="Deploy PRGuard AI backend")
+PY
 
 echo
 echo "Deployed. Set OPENAI_API_KEY (and optionally PUBLIC_GITHUB_TOKEN) under Settings -> Variables and secrets:"
