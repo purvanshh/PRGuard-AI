@@ -12,9 +12,19 @@ class Settings(BaseSettings):
     """Environment-driven configuration settings."""
 
     deepseek_api_key: str = Field("", validation_alias="DEEPSEEK_API_KEY")
-    llm_provider: str = Field("deepseek", validation_alias="LLM_PROVIDER")
-    llm_base_url: str = Field("https://api.deepseek.com/v1", validation_alias="LLM_BASE_URL")
-    llm_model: str = Field("deepseek-chat", validation_alias="LLM_MODEL")
+    llm_provider: str = Field("openai", validation_alias="LLM_PROVIDER")
+    # Optional override; empty means the provider's default endpoint.
+    llm_base_url: str = Field("", validation_alias="LLM_BASE_URL")
+    llm_model: str = Field("gpt-5.4-mini", validation_alias="LLM_MODEL")
+    # Reasoning effort for GPT-5 / o-series models: none | low | medium | high.
+    llm_reasoning_effort: str = Field("low", validation_alias="LLM_REASONING_EFFORT")
+    # Extra completion tokens granted to reasoning models so hidden reasoning
+    # does not starve the visible answer. Not counted against PR budgets.
+    llm_reasoning_headroom: int = Field(1024, validation_alias="LLM_REASONING_HEADROOM")
+    # USD per 1M tokens for cost tracking. 0 by default: with OpenAI's data-sharing
+    # programme, gpt-5.4-mini usage inside the daily free allowance is not billed.
+    llm_input_price_per_m: float = Field(0.0, validation_alias="LLM_INPUT_PRICE_PER_M")
+    llm_output_price_per_m: float = Field(0.0, validation_alias="LLM_OUTPUT_PRICE_PER_M")
     openai_api_key: str = Field("", validation_alias="OPENAI_API_KEY")
     nvidia_api_key: str = Field("", validation_alias="NVIDIA_API_KEY")
     github_token: str = Field("", validation_alias="GITHUB_TOKEN")
@@ -48,8 +58,14 @@ class Settings(BaseSettings):
     repo_cache_max_size_gb: float = Field(10.0, validation_alias="REPO_CACHE_MAX_SIZE_GB")
     processing_ttl_seconds: int = Field(900, validation_alias="PROCESSING_TTL_SECONDS")
     daily_limit_usd: float = Field(5.0, validation_alias="DAILY_LIMIT_USD")
+    # Hard cap on total LLM spend per day across all repositories and users.
+    global_daily_limit_usd: float = Field(10.0, validation_alias="GLOBAL_DAILY_LIMIT_USD")
+    # Hard cap on total LLM tokens per day. Keep it under your account's free
+    # data-sharing allowance so usage never spills into billed tokens. 0 disables it.
+    global_daily_token_limit: int = Field(2_000_000, validation_alias="GLOBAL_DAILY_TOKEN_LIMIT")
     max_tokens_per_request: int = Field(2048, validation_alias="MAX_TOKENS_PER_REQUEST")
-    max_tokens_per_pr: int = Field(8000, validation_alias="MAX_TOKENS_PER_PR")
+    # Per-review token allowance, counting prompt AND completion tokens.
+    max_tokens_per_pr: int = Field(400_000, validation_alias="MAX_TOKENS_PER_PR")
     admin_token: str = Field(default_factory=lambda: secrets.token_urlsafe(32), validation_alias="ADMIN_TOKEN")
 
     # Semgrep static analysis integration
@@ -60,18 +76,58 @@ class Settings(BaseSettings):
     semgrep_baseline_ref: str = Field("origin/main", validation_alias="SEMGREP_BASELINE_REF")
     semgrep_persist_logs: bool = Field(True, validation_alias="SEMGREP_PERSIST_LOGS")
 
+    # Public review API (used by the web frontend)
+    public_api_enabled: bool = Field(True, validation_alias="PUBLIC_API_ENABLED")
+    cors_origins: str = Field(
+        "http://localhost:3000,http://127.0.0.1:3000", validation_alias="CORS_ORIGINS"
+    )
+    cors_origin_regex: str = Field(
+        r"https://.*\.vercel\.app|http://(localhost|127\.0\.0\.1)(:\d+)?", validation_alias="CORS_ORIGIN_REGEX"
+    )
+    public_reviews_per_hour: int = Field(10, validation_alias="PUBLIC_REVIEWS_PER_HOUR")
+    public_max_diff_bytes: int = Field(300_000, validation_alias="PUBLIC_MAX_DIFF_BYTES")
+    public_max_concurrent_reviews: int = Field(3, validation_alias="PUBLIC_MAX_CONCURRENT_REVIEWS")
+    # X-Forwarded-For is honoured only when the TCP peer is one of these proxies
+    # (comma-separated IPs/CIDRs). Empty means "never trust forwarded headers".
+    trust_proxy_headers: bool = Field(False, validation_alias="TRUST_PROXY_HEADERS")
+    trusted_proxies: str = Field("", validation_alias="TRUSTED_PROXIES")
+    # Optional token used ONLY for public-API GitHub fetches. Never the webhook /
+    # repository credential: anonymous callers must not borrow its access.
+    public_github_token: str = Field("", validation_alias="PUBLIC_GITHUB_TOKEN")
+    # Estimated LLM tokens one client IP may spend per day through the public API.
+    public_daily_tokens_per_ip: int = Field(600_000, validation_alias="PUBLIC_DAILY_TOKENS_PER_IP")
+    # Share of GLOBAL_DAILY_TOKEN_LIMIT that public traffic may use; the rest is
+    # reserved for webhook-installed repositories.
+    public_token_share: float = Field(0.8, validation_alias="PUBLIC_TOKEN_SHARE")
+    # Running a repository's tests executes its code; only enable with the worker
+    # isolated in its own container (no secrets, no network).
+    allow_repo_test_execution: bool = Field(False, validation_alias="PRGUARD_ALLOW_TEST_EXECUTION")
+    # Upper bound on rule-based issues fed into arbitration per review.
+    max_issues_for_arbitration: int = Field(500, validation_alias="MAX_ISSUES_FOR_ARBITRATION")
+
     model_config = {"extra": "ignore", "env_file": ".env"}
+
+    @property
+    def active_llm_api_key(self) -> str:
+        """API key for the configured LLM provider."""
+        return self.deepseek_api_key if self.llm_provider == "deepseek" else self.openai_api_key
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @model_validator(mode="after")
     def validate_keys(self) -> Settings:
+        if self.llm_provider not in {"openai", "deepseek"}:
+            raise ValueError(f"Unknown LLM_PROVIDER: {self.llm_provider}")
         is_testing = os.getenv("PRGUARD_TESTING") == "true" or "PYTEST_CURRENT_TEST" in os.environ
         if not is_testing and not self.prguard_offline_mode:
-            if not self.github_token:
-                raise ValueError("GITHUB_TOKEN must not be empty")
-            if not self.github_webhook_secret:
-                raise ValueError("GITHUB_WEBHOOK_SECRET must not be empty")
-            if not self.deepseek_api_key:
-                raise ValueError("DEEPSEEK_API_KEY must be provided")
+            if not self.active_llm_api_key:
+                key_name = "DEEPSEEK_API_KEY" if self.llm_provider == "deepseek" else "OPENAI_API_KEY"
+                raise ValueError(f"{key_name} must be provided for LLM_PROVIDER={self.llm_provider}")
+            # GITHUB_TOKEN and GITHUB_WEBHOOK_SECRET are optional: without a token,
+            # public PRs are fetched anonymously (lower rate limits); without a
+            # webhook secret the /webhook endpoint refuses all deliveries.
         return self
 
 
