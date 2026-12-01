@@ -29,6 +29,7 @@ The system is built for production: asynchronous task queues with retry logic, P
 - [Agent Breakdown](#agent-breakdown)
 - [Confidence Scoring](#confidence-scoring)
 - [Setup](#setup)
+- [Deploy (Hugging Face + Vercel)](#deploy-hugging-face--vercel)
 - [GitHub Webhook Configuration](#github-webhook-configuration)
 - [Environment Variables](#environment-variables)
 - [API Endpoints](#api-endpoints)
@@ -188,7 +189,7 @@ Every finding carries a `confidence_source` tag that maps to a numeric weight:
 - Python 3.11+
 - Docker and Docker Compose
 - A GitHub account with a repository to monitor
-- A DeepSeek API key
+- An OpenAI API key (GPT-5.4 mini by default; DeepSeek still supported via `LLM_PROVIDER=deepseek`)
 
 ### Docker (Recommended)
 
@@ -255,6 +256,47 @@ The test suite enforces a minimum coverage threshold of 70%. 288 tests cover dif
 
 ---
 
+## Deploy (Hugging Face + Vercel)
+
+The repo ships a public web app: a Next.js frontend (`frontend/`, static export for Vercel) that calls
+the FastAPI backend running as a single-container Hugging Face Docker Space. In that mode the backend
+needs no Postgres, Redis or Celery workers: it uses SQLite, in-memory fakeredis and eager tasks, and
+runs the three agents in a thread pool per review.
+
+### 1. Backend on Hugging Face Spaces
+
+```bash
+hf auth login                                  # a token with write access
+scripts/deploy_hf.sh <your-hf-user>/prguard-ai  # stages src/, prompts/, rules/ and uploads
+```
+
+Then in the Space's **Settings → Variables and secrets** add `OPENAI_API_KEY` (secret),
+`PUBLIC_GITHUB_TOKEN` (secret, recommended; a token with no private-repo access) and `CORS_ORIGINS`
+(your Vercel URL). The API lives at
+`https://<your-hf-user>-prguard-ai.hf.space` (check `/api/status`). The Space image is
+[`deploy/huggingface/Dockerfile`](deploy/huggingface/Dockerfile).
+
+### 2. Frontend on Vercel
+
+Import the repo in Vercel with **Root Directory** `frontend`, and set
+`NEXT_PUBLIC_API_URL=https://<your-hf-user>-prguard-ai.hf.space`. Or from the CLI:
+
+```bash
+cd frontend && npx vercel --prod   # set NEXT_PUBLIC_API_URL when prompted or in the dashboard
+```
+
+### Run both locally
+
+```bash
+# backend (single-container mode, port 7860)
+REDIS_MODE=memory CELERY_EAGER=true DATABASE_URL=sqlite+aiosqlite:///./prguard.db \
+  PYTHONPATH=src uvicorn prguard_ai.main:app --port 7860
+# frontend (http://localhost:3000)
+cd frontend && npm install && NEXT_PUBLIC_API_URL=http://localhost:7860 npm run dev
+```
+
+---
+
 ## GitHub Webhook Configuration
 
 1. Navigate to your repository **Settings** > **Webhooks** > **Add webhook**.
@@ -295,9 +337,24 @@ The client falls back to `GITHUB_TOKEN` if App credentials are not provided.
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `DEEPSEEK_API_KEY` | Yes | — | DeepSeek API key for LLM analysis |
-| `GITHUB_TOKEN` | Yes* | — | GitHub personal access token (fallback if App auth is not configured) |
-| `GITHUB_WEBHOOK_SECRET` | Yes | — | Shared secret for HMAC-SHA256 signature verification |
+| `OPENAI_API_KEY` | Yes | — | OpenAI API key (when `LLM_PROVIDER=openai`, the default) |
+| `LLM_PROVIDER` | No | `openai` | `openai` or `deepseek` |
+| `LLM_MODEL` | No | `gpt-5.4-mini` | Model used by every agent |
+| `LLM_REASONING_EFFORT` | No | `low` | GPT-5 reasoning effort: `none`, `low`, `medium`, `high` |
+| `DEEPSEEK_API_KEY` | No | — | Only when `LLM_PROVIDER=deepseek` |
+| `GITHUB_TOKEN` | Webhook mode | — | Repository credential for webhook reviews (diff fetch, review comments). Never used for anonymous public-API requests |
+| `PUBLIC_GITHUB_TOKEN` | Recommended | — | Token used only for public-API PR fetches (60 → 5,000 calls/hour). Give it no private-repository access |
+| `TRUSTED_PROXIES` | Behind a proxy | — | Comma-separated proxy IPs/CIDRs allowed to set `X-Forwarded-For` (with `TRUST_PROXY_HEADERS=true`) |
+| `PUBLIC_DAILY_TOKENS_PER_IP` | No | `600000` | Estimated daily LLM token allowance per client on the public API |
+| `GITHUB_WEBHOOK_SECRET` | For webhooks | — | HMAC-SHA256 secret; when empty, `/webhook` refuses every delivery |
+| `PUBLIC_API_ENABLED` | No | `true` | Enables `/api/reviews` for the web frontend |
+| `CORS_ORIGINS` | No | `http://localhost:3000` | Comma-separated frontend origins |
+| `CORS_ORIGIN_REGEX` | No | `https://.*\.vercel\.app` | Extra allowed origins (Vercel previews) |
+| `PUBLIC_REVIEWS_PER_HOUR` | No | `10` | Public reviews per client IP per hour |
+| `PUBLIC_MAX_DIFF_BYTES` | No | `300000` | Largest diff the public API accepts |
+| `GLOBAL_DAILY_LIMIT_USD` | No | `10.0` | Hard cap on total LLM spend per day (only matters when prices are set) |
+| `GLOBAL_DAILY_TOKEN_LIMIT` | No | `2000000` | Hard cap on total LLM tokens per day; keep it under your OpenAI data-sharing free allowance (`0` = off) |
+| `LLM_INPUT_PRICE_PER_M` / `LLM_OUTPUT_PRICE_PER_M` | No | `0` | USD per 1M tokens for cost tracking; 0 for free data-sharing usage |
 | `REDIS_URL` | No | `redis://redis:6379/0` | Redis connection URL |
 | `DATABASE_URL` | No | `postgresql+asyncpg://postgres:postgres@localhost:5432/prguard` | PostgreSQL connection URL |
 | `CHROMA_PERSIST_DIR` | No | `.chroma` | ChromaDB vector index persistence directory |
@@ -341,6 +398,9 @@ Reference: [`.env.example`](.env.example)
 | `GET` | `/health/ready` | Kubernetes readiness probe |
 | `GET` | `/health/live` | Kubernetes liveness probe |
 | `GET` | `/metrics` | Prometheus metrics endpoint |
+| `GET` | `/api/status` | Public: model, limits, configuration status |
+| `POST` | `/api/reviews` | Public: start a review from `{"pr_url": ...}` or `{"diff": ...}`; returns a job |
+| `GET` | `/api/reviews/{id}` | Public: poll a job's stage-by-stage progress and final report |
 | `GET` | `/config` | Admin-only configuration view (bearer token required) |
 | `WS` | `/stream/{pr_id}` | WebSocket stream for live agent progress events |
 
@@ -507,6 +567,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines, branching con
 
 Built by [Purvansh Sahu](https://github.com/purvanshh) &nbsp;|&nbsp; 4th Year CS at Scaler School of Technology + BITS Pilani &nbsp;|&nbsp; ML Research Intern at IIT Madras
 
-LLM backend powered by DeepSeek API (deepseek-chat)
+LLM backend: OpenAI GPT-5.4 mini (DeepSeek supported via `LLM_PROVIDER=deepseek`)
 
 </div>
