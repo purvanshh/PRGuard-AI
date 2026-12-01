@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import secrets
 from pydantic_settings import BaseSettings
@@ -123,8 +124,12 @@ class Settings(BaseSettings):
         is_testing = os.getenv("PRGUARD_TESTING") == "true" or "PYTEST_CURRENT_TEST" in os.environ
         if not is_testing and not self.prguard_offline_mode:
             if not self.active_llm_api_key:
+                # Don't crash the server: without a key the agents still run their
+                # rule-based/AST checks and /api/status reports llm_configured=false.
                 key_name = "DEEPSEEK_API_KEY" if self.llm_provider == "deepseek" else "OPENAI_API_KEY"
-                raise ValueError(f"{key_name} must be provided for LLM_PROVIDER={self.llm_provider}")
+                logging.getLogger(__name__).warning(
+                    "%s is not set; LLM analysis is disabled until it is configured.", key_name
+                )
             # GITHUB_TOKEN and GITHUB_WEBHOOK_SECRET are optional: without a token,
             # public PRs are fetched anonymously (lower rate limits); without a
             # webhook secret the /webhook endpoint refuses all deliveries.
