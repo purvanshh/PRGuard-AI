@@ -66,100 +66,110 @@ def _parse_hunk_header(header: str) -> Tuple[int, int, int, int]:
     return old_start, old_len, new_start, new_len
 
 
+def _header_path(line: str) -> str:
+    path = line[4:].strip()
+    if path.startswith(("a/", "b/")):
+        path = path[2:]
+    return path
+
+
+def split_diff_by_file(diff_text: str) -> List[Tuple[str | None, List[str]]]:
+    """Split a unified diff into per-file chunks of raw lines.
+
+    Structure-aware: inside a hunk, exactly the number of body lines announced by
+    the ``@@ -a,b +c,d @@`` header are consumed before any header is recognised
+    again. An added source line whose text starts with ``++ `` (rendered as
+    ``+++ x``) therefore stays content instead of being mistaken for a new file.
+    """
+    chunks: List[Tuple[str | None, List[str]]] = []
+    path: str | None = None
+    current: List[str] = []
+    old_rem = new_rem = 0
+
+    def flush() -> None:
+        if current:
+            chunks.append((path, list(current)))
+
+    for line in diff_text.splitlines():
+        in_body = old_rem > 0 or new_rem > 0
+        if in_body:
+            current.append(line)
+            if line.startswith("\\"):
+                continue
+            tag = line[:1]
+            if tag == "+":
+                new_rem -= 1
+            elif tag == "-":
+                old_rem -= 1
+            else:
+                old_rem -= 1
+                new_rem -= 1
+            old_rem, new_rem = max(old_rem, 0), max(new_rem, 0)
+            continue
+        if line.startswith("diff --git"):
+            flush()
+            current, path = [line], None
+            continue
+        if line.startswith("+++ "):
+            if path is not None and any(l.startswith("@@") for l in current):
+                # A new file without a "diff --git" line (plain `diff -u` output).
+                flush()
+                current = []
+            path = _header_path(line)
+            current.append(line)
+            continue
+        if line.startswith("@@"):
+            try:
+                _, old_rem, _, new_rem = _parse_hunk_header(line)
+            except (ValueError, IndexError):
+                old_rem = new_rem = 0
+        current.append(line)
+    flush()
+    return chunks
+
+
 def parse_diff(diff_text: str) -> Dict[str, List[DiffHunk]]:
     """
     Parse a unified diff string into a mapping of file path to diff hunks.
 
     Supports standard ``git diff --unified`` output and tracks exact line
-    numbers for each hunk line.
+    numbers for each hunk line. Every hunk of every file is returned; hunk
+    bodies are bounded by their header line counts.
     """
     files: Dict[str, List[DiffHunk]] = {}
-    current_file: str | None = None
-    current_hunk: DiffHunk | None = None
-    old_lineno: int | None = None
-    new_lineno: int | None = None
-
-    for raw_line in diff_text.splitlines():
-        line = raw_line.rstrip("\n")
-
-        if line.startswith("diff --git"):
-            current_file = None
-            current_hunk = None
-            old_lineno = None
-            new_lineno = None
+    for path, lines in split_diff_by_file(diff_text):
+        if path is None:
             continue
-
-        if line.startswith("+++ "):
-            path = line[4:].strip()
-            # Drop a/ or b/ prefixes if present.
-            if path.startswith("b/") or path.startswith("a/"):
-                path = path[2:]
-            current_file = path
-            files.setdefault(current_file, [])
-            continue
-
-        if line.startswith("@@"):
-            if current_file is None:
+        hunks = files.setdefault(path, [])
+        current_hunk: DiffHunk | None = None
+        old_lineno: int | None = None
+        new_lineno: int | None = None
+        for line in lines:
+            if line.startswith("@@"):
+                if current_hunk is not None:
+                    hunks.append(current_hunk)
+                old_start, old_len, new_start, new_len = _parse_hunk_header(line)
+                current_hunk = DiffHunk(
+                    file_path=path, header=line, old_start=old_start, old_lines=old_len,
+                    new_start=new_start, new_lines=new_len, lines=[],
+                )
+                old_lineno, new_lineno = old_start, new_start
                 continue
-            # Finalize previous hunk.
-            if current_hunk is not None:
-                files[current_file].append(current_hunk)
-
-            old_start, old_len, new_start, new_len = _parse_hunk_header(line)
-            current_hunk = DiffHunk(
-                file_path=current_file,
-                header=line,
-                old_start=old_start,
-                old_lines=old_len,
-                new_start=new_start,
-                new_lines=new_len,
-                lines=[],
-            )
-            old_lineno = old_start
-            new_lineno = new_start
-            continue
-
-        if current_file is None or current_hunk is None:
-            continue
-
-        if not line:
-            # Empty context line
-            current_hunk.lines.append(
-                DiffLine(content="", line_type="context", old_lineno=old_lineno, new_lineno=new_lineno)
-            )
-            if old_lineno is not None:
-                old_lineno += 1
-            if new_lineno is not None:
-                new_lineno += 1
-            continue
-
-        prefix = line[0]
-        content = line[1:] if prefix in {"+", "-"} else line
-
-        if prefix == "+":
-            current_hunk.lines.append(
-                DiffLine(content=content, line_type="add", old_lineno=None, new_lineno=new_lineno)
-            )
-            if new_lineno is not None:
-                new_lineno += 1
-        elif prefix == "-":
-            current_hunk.lines.append(
-                DiffLine(content=content, line_type="remove", old_lineno=old_lineno, new_lineno=None)
-            )
-            if old_lineno is not None:
-                old_lineno += 1
-        else:
-            current_hunk.lines.append(
-                DiffLine(content=line, line_type="context", old_lineno=old_lineno, new_lineno=new_lineno)
-            )
-            if old_lineno is not None:
-                old_lineno += 1
-            if new_lineno is not None:
-                new_lineno += 1
-
-    if current_file is not None and current_hunk is not None:
-        files[current_file].append(current_hunk)
-
+            if current_hunk is None or line.startswith("\\"):
+                continue  # "\ No newline at end of file" is metadata, not a line
+            prefix = line[:1]
+            if prefix == "+":
+                current_hunk.lines.append(DiffLine(content=line[1:], line_type="add", old_lineno=None, new_lineno=new_lineno))
+                new_lineno = (new_lineno or 0) + 1
+            elif prefix == "-":
+                current_hunk.lines.append(DiffLine(content=line[1:], line_type="remove", old_lineno=old_lineno, new_lineno=None))
+                old_lineno = (old_lineno or 0) + 1
+            else:
+                current_hunk.lines.append(DiffLine(content=line, line_type="context", old_lineno=old_lineno, new_lineno=new_lineno))
+                old_lineno = (old_lineno or 0) + 1
+                new_lineno = (new_lineno or 0) + 1
+        if current_hunk is not None:
+            hunks.append(current_hunk)
     return files
 
 
@@ -235,9 +245,11 @@ def extract_context_lines(file_path: str | Path, start_line: int, window: int = 
     if not path.exists():
         return []
 
+    if not path.is_file() or path.stat().st_size > 2_000_000:
+        return []
     try:
         all_lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return []
 
     idx = max(start_line - 1, 0)
@@ -250,6 +262,7 @@ __all__ = [
     "DiffLine",
     "DiffHunk",
     "parse_diff",
+    "split_diff_by_file",
     "extract_changed_files",
     "extract_hunks",
     "extract_context_lines",

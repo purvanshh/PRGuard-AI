@@ -9,7 +9,7 @@ from typing import Any, Mapping
 
 from pydantic import BaseModel, Field, field_validator
 
-from prguard_ai.analysis.diff_parser import DiffHunk, parse_diff
+from prguard_ai.analysis.diff_parser import DiffHunk, parse_diff, split_diff_by_file
 from prguard_ai.schemas.agent_output import Issue
 
 SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -177,33 +177,17 @@ def load_effective_policy(repo_metadata: Mapping[str, Any] | None) -> PolicyConf
 
 
 def filter_diff_by_policy(diff_text: str, policy: PolicyConfig) -> str:
-    """Remove ignored files from a unified diff before agent analysis."""
-    parsed = parse_diff(diff_text)
-    ignored = {path for path in parsed if policy.is_ignored(path)}
-    if not ignored:
-        return diff_text
+    """Remove ignored files from a unified diff before agent analysis.
 
-    chunks: list[list[str]] = []
-    current: list[str] = []
-    current_path: str | None = None
-    keep_current = True
-    for line in diff_text.splitlines():
-        if line.startswith("diff --git"):
-            if current and keep_current:
-                chunks.append(current)
-            current = [line]
-            current_path = None
-            keep_current = True
-            continue
-        if line.startswith("+++ "):
-            current_path = line[4:].strip()
-            if current_path.startswith(("a/", "b/")):
-                current_path = current_path[2:]
-            keep_current = current_path not in ignored
-        current.append(line)
-    if current and keep_current:
-        chunks.append(current)
-    return "\n".join("\n".join(chunk) for chunk in chunks)
+    Uses the same structure-aware splitter as parse_diff, so a file is dropped
+    only when its real ``+++`` header path matches ``ignored_paths``; a content
+    line that merely looks like a header cannot hide a file.
+    """
+    chunks = split_diff_by_file(diff_text)
+    if not any(path is not None and policy.is_ignored(path) for path, _ in chunks):
+        return diff_text
+    kept = [lines for path, lines in chunks if path is None or not policy.is_ignored(path)]
+    return "\n".join("\n".join(lines) for lines in kept)
 
 
 def apply_policy_to_issues(issues: list[Issue], policy: PolicyConfig) -> list[Issue]:
