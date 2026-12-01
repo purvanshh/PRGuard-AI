@@ -22,6 +22,8 @@ opentelemetry-sdk
 opentelemetry-exporter-otlp-proto-grpc
 sqlalchemy
 asyncpg
+aiosqlite
+greenlet
 alembic
 pytest-cov
 flake8

@@ -4,15 +4,16 @@ services:
     container_name: prguard-api-prod
     init: true
     environment:
-      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
       - GITHUB_APP_ID=${GITHUB_APP_ID}
       - GITHUB_APP_PRIVATE_KEY=${GITHUB_APP_PRIVATE_KEY}
       - GITHUB_APP_INSTALLATION_ID=${GITHUB_APP_INSTALLATION_ID}
       - GITHUB_WEBHOOK_SECRET=${GITHUB_WEBHOOK_SECRET}
-      - REDIS_URL=redis://redis-data:6379/0
-      - CELERY_BROKER_URL=redis://redis-broker:6379/0
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis-data:6379/0
+      - CELERY_BROKER_URL=redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis-broker:6379/0
       - CHROMA_PERSIST_DIR=/app/.chroma
-      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/prguard
+      - DATABASE_URL=postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/prguard
     command: uvicorn prguard_ai.main:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"
@@ -36,15 +37,16 @@ services:
     init: true
     command: celery -A prguard_ai.task_queue.celery_app worker --loglevel=INFO --concurrency=2 -Q style,logic,security,arbitrator,orchestrator,refinement,celery
     environment:
-      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
       - GITHUB_APP_ID=${GITHUB_APP_ID}
       - GITHUB_APP_PRIVATE_KEY=${GITHUB_APP_PRIVATE_KEY}
       - GITHUB_APP_INSTALLATION_ID=${GITHUB_APP_INSTALLATION_ID}
       - GITHUB_WEBHOOK_SECRET=${GITHUB_WEBHOOK_SECRET}
-      - REDIS_URL=redis://redis-data:6379/0
-      - CELERY_BROKER_URL=redis://redis-broker:6379/0
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis-data:6379/0
+      - CELERY_BROKER_URL=redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis-broker:6379/0
       - CHROMA_PERSIST_DIR=/app/.chroma
-      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/prguard
+      - DATABASE_URL=postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/prguard
     depends_on:
       redis-data:
         condition: service_healthy
@@ -67,10 +69,14 @@ services:
   redis-data:
     image: redis:7
     container_name: prguard-redis-data-prod
+    # Internal only: published on loopback for local debugging, never on 0.0.0.0.
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping"]
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?set REDIS_PASSWORD}
       interval: 10s
       timeout: 5s
       retries: 10
@@ -78,10 +84,15 @@ services:
   redis-broker:
     image: redis:7
     container_name: prguard-redis-broker-prod
+    # The Celery broker: anyone who can reach it can enqueue worker tasks, so it
+    # requires a password and is never published beyond loopback.
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping"]
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?set REDIS_PASSWORD}
       interval: 10s
       timeout: 5s
       retries: 10
@@ -91,10 +102,10 @@ services:
     container_name: prguard-db-prod
     environment:
       - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       - POSTGRES_DB=prguard
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -110,16 +121,16 @@ services:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./alertmanager:/etc/prometheus/rules:ro
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
 
   grafana:
     image: grafana/grafana:11.0.0
     container_name: prguard-grafana
     environment:
       - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
