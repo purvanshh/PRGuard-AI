@@ -22,7 +22,6 @@ T = TypeVar("T")
 
 class CircuitBreakerError(Exception):
     """Exception raised when the circuit breaker is open."""
-    pass
 
 
 class CircuitBreaker:

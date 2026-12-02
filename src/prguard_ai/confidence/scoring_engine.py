@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Dict, Iterable, Optional
+from typing import Dict, Iterable
 
 from prguard_ai.schemas.agent_output import AgentOutput, Issue
 

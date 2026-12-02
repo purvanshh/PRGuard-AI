@@ -9,11 +9,10 @@ from typing import Any, Mapping
 
 from pydantic import BaseModel, Field, field_validator
 
-from prguard_ai.analysis.diff_parser import DiffHunk, parse_diff, split_diff_by_file
+from prguard_ai.analysis.diff_parser import split_diff_by_file
 from prguard_ai.schemas.agent_output import Issue
 
 SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
-ORDERED_SEVERITIES = ["low", "medium", "high", "critical"]
 
 
 class PolicyConfig(BaseModel):

@@ -1,7 +1,6 @@
 """Top-level package for PRGuard AI."""
 
 import os
-import sys
 import threading
 
 # Suppress noisy onnxruntime/chromadb CPU vendor warning on ARM/emulated platforms.
