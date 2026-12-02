@@ -75,14 +75,16 @@ export const REVIEW_HEAD = `
 
 const LANES = JSON.stringify({
   layout: "lanes",
-  alt: "A pull request's diff goes to PRGuard, which hands it to the security, logic and style agents at once.",
+  curve: "curve",
+  alt: "A pull request's diff passes the injection guard, goes to the security, logic and style agents at once, and their findings join in the arbitrator, which writes one ranked report.",
   input: { label: "Diff", icon: "github", sub: "From GitHub" },
-  core: { label: "PRGuard", icon: "ui:shield" },
+  core: { label: "Guard", icon: "ui:shield" },
   lanes: [
     { label: "Security", icon: "ui:lock", done: true, sub: "16 rules, then the model" },
     { label: "Logic", icon: "ui:git-branch", done: true, sub: "AST checks, then the model" },
     { label: "Style", icon: "ui:pen-line", done: true, sub: "Lint rules, then the model" },
   ],
+  output: { label: "Arbitrator", icon: "ui:git-merge", done: true, sub: "One ranked report" },
 });
 
 /* split-text-left on the dark band (the page's one inverse ground) */
@@ -93,11 +95,94 @@ export const AGENTS = `
           <h2 id="agents-h">How the agents split a review</h2>
           <p class="t-lead split-copy">Security, logic and style each read the whole diff, rules first and the model second. A coordinator asks for evidence on shaky claims, and the arbitrator merges duplicates and ranks the rest.</p>
           <p class="split-fact">39 rule checks run before any model call.</p>
-          <p class="split-copy agents__deploy">That is the design. The full system runs each agent as a Celery task, with Redis for shared context, Postgres for the audit log and a refinement loop between rounds. The demo here is cut down to fit a free Hugging Face Space: one process, SQLite, in-memory Redis, a thread pool and a single round, with the Semgrep scanner switched off.</p>
-          <a class="link" href="${REPO_URL}/tree/main/src/prguard_ai/agents">Read the agent code</a>
+          <p class="split-copy">A finding the model invents has to get past a second tool check and the coordinator&rsquo;s questions. If nothing backs it, the report says so.</p>
+          <a class="link" href="#pipeline">Follow a review stage by stage</a>
         </div>
         <div class="frame frame--split span-6 start-7" data-visual>
           <div class="dg" data-diagram><script type="application/json">${LANES}</script></div>
+        </div>
+      </div>
+    </div>`;
+
+/* pipeline: the architecture in depth. Every claim is read off the code: agents/base_agent.py (guard, ReAct loop,
+   sandbox re-read), agents/coordinator.py (critiques, stopping rules), agents/arbitrator_agent.py (dedupe, same-line
+   disagreements), confidence/scoring_engine.py (evidence tiers). */
+const STAGES: { n: string; title: string; body: string; kind: string }[] = [
+  {
+    n: "01", title: "Guard", kind: "No model",
+    body: "The diff is scanned for prompt-injection text first. A high-risk diff never reaches the model: it is flagged for a person instead. Otherwise the risky lines are neutralised and paths the repo&rsquo;s policy ignores are dropped.",
+  },
+  {
+    n: "02", title: "Three agents, in parallel", kind: "Rules, tools, model",
+    body: "Each agent plans the tools its slice of the diff needs, runs them, then asks the model with the tool output in hand. Suspicious claims trigger another tool, for up to three passes.",
+  },
+  {
+    n: "03", title: "Coordinator", kind: "Model, with a fallback",
+    body: "It reads every agent&rsquo;s findings and sends each one a targeted critique, such as asking security whether a line is reachable with attacker input. Agents re-run the tools the critique points at before they revise.",
+  },
+  {
+    n: "04", title: "Arbitrator", kind: "No model",
+    body: "Findings at the same file and line merge into one, keeping the most severe and best-evidenced, with a note when agents agreed. A same-line severity split between security and logic is kept as a disagreement.",
+  },
+  {
+    n: "05", title: "Report", kind: "No model",
+    body: "Each finding says where it came from: a rule, the model, or the model checked by a tool. The overall tier is high only when every top finding is backed by a rule or a tool. It is a label, not a probability.",
+  },
+];
+
+const AGENT_CARDS: { name: string; icon: string; rules: string; finds: string; tools: string[] }[] = [
+  {
+    name: "Security", icon: "ui-lock", rules: "16 rules",
+    finds: "SQL built from strings, shell=True, eval, hard-coded secrets, credentials in logs, requests without a timeout, weak auth checks.",
+    tools: ["Dependency scan", "CVE lookup", "Secret scan", "Auth patterns", "Semgrep"],
+  },
+  {
+    name: "Logic", icon: "ui-git-branch", rules: "AST checks",
+    finds: "Changed behaviour callers rely on, unhandled errors, dead code and broken contracts, like the skipped override in the hero&rsquo;s requests review.",
+    tools: ["AST summary", "Type info", "Test run", "Symbolic execution", "Dead-code check"],
+  },
+  {
+    name: "Style", icon: "ui-pen-line", rules: "Lint rules",
+    finds: "Naming, formatting and readability against the repo&rsquo;s own conventions, plus low-contrast colours and tiny type in frontend changes.",
+    tools: ["Linter", "Formatter check", "Repo style guide", "Nearby code"],
+  },
+];
+
+const MODES: [string, string, string][] = [
+  ["Agents run as", "Celery tasks", "A thread pool, one process"],
+  ["Shared context", "Redis", "In-memory Redis"],
+  ["Audit log", "Postgres", "SQLite"],
+  ["Coordinator rounds", "Up to 3, while a high-severity split is open", "1"],
+  ["Semgrep", "On", "Off"],
+];
+
+export const PIPELINE = `
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-6">
+          <p class="t-label pl-eyebrow">Inside a review</p>
+          <h2 id="pipeline-h">Five stages, from diff to report</h2>
+        </div>
+        <p class="span-5 start-8 pl-lead">Three of the five stages never call a model. That is on purpose: the parts that decide what you see, what merges and how sure the report sounds are plain code you can read and test.</p>
+      </div>
+
+      <ol class="pl-steps">
+        ${STAGES.map((s) => `<li class="pl-step"><div class="pl-step__top"><span class="pl-step__n">${s.n}</span><span class="pl-tag${s.kind === "No model" ? " is-det" : ""}">${s.kind}</span></div><h3>${s.title}</h3><p>${s.body}</p></li>`).join("")}
+      </ol>
+
+      <div class="pl-agents">
+        ${AGENT_CARDS.map((a) => `<article class="pl-agent"><header><img src="/assets/icons/${a.icon}.svg" alt="" width="20" height="20"><h3>${a.name}</h3><span class="pl-agent__rules">${a.rules}</span></header><p class="pl-agent__label">Looks for</p><p>${a.finds}</p><p class="pl-agent__label">Tools it can call</p><ul>${a.tools.map((t) => `<li>${t}</li>`).join("")}</ul></article>`).join("")}
+      </div>
+
+      <div class="grid pl-modes">
+        <div class="span-4">
+          <h3>The full system and this demo</h3>
+          <p>The repo&rsquo;s Docker Compose and Helm files run the whole design. The demo is cut down to fit a free Hugging Face Space.</p>
+          <a class="link" href="${REPO_URL}/tree/main/src/prguard_ai/agents">Read the agent code</a>
+        </div>
+        <div class="span-7 start-6 pl-table" role="table" aria-label="Full system compared with the demo">
+          <div class="pl-row pl-row--head" role="row"><span role="columnheader"></span><span role="columnheader">Full system</span><span role="columnheader">This demo</span></div>
+          ${MODES.map(([k, full, demo]) => `<div class="pl-row" role="row"><span role="rowheader">${k}</span><span role="cell">${full}</span><span role="cell">${demo}</span></div>`).join("")}
         </div>
       </div>
     </div>`;

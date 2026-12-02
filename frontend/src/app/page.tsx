@@ -1,7 +1,7 @@
 import ReviewApp from "@/components/ReviewApp";
 import SiteFooter from "@/components/SiteFooter";
 import StorySection from "@/components/StorySection";
-import { ACTIONBAR, AGENTS, FAQ, HERO, NAV, RESULTS, REVIEW_HEAD, STATEMENT } from "@/content/sections";
+import { ACTIONBAR, AGENTS, FAQ, HERO, NAV, PIPELINE, RESULTS, REVIEW_HEAD, STATEMENT } from "@/content/sections";
 
 /* type: software · deal: hero centred, nav-centre, close-type, footer-statement, rhythm dark-band, buttons arrow,
    mark ring, ground painting; footer: beam wordmark (components/ui); effect painterly-landscape (the hero window's ground); moment letters-assemble
@@ -15,6 +15,7 @@ export default function Home() {
       <main id="top">
         <section className="hero hero--centred" data-enter aria-labelledby="hero-h" dangerouslySetInnerHTML={html(HERO)} />
         <section className="section g2m" id="agents" aria-labelledby="agents-h" dangerouslySetInnerHTML={html(AGENTS)} />
+        <section className="section" id="pipeline" aria-labelledby="pipeline-h" dangerouslySetInnerHTML={html(PIPELINE)} />
         <StorySection />
         <section className="section" id="review" aria-labelledby="review-h">
           <div className="wrap">
