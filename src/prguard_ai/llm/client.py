@@ -20,7 +20,6 @@ from prguard_ai.observability.metrics import LLM_TOKENS_USED
 from prguard_ai.observability.tracing import get_tracer
 from prguard_ai.cost.budget_manager import (
     GLOBAL_BUCKET,
-    add_tokens,
     add_usage,
     check_budget,
     check_global_budget,
@@ -41,12 +40,10 @@ logger = logging.getLogger(__name__)
 
 class TokenBudgetExceededError(Exception):
     """Exception raised when LLM token or cost budget is exceeded."""
-    pass
 
 
 class LLMOutputError(Exception):
     """Exception raised when LLM output fails Pydantic validation."""
-    pass
 
 
 MAX_RETRIES = 3
@@ -242,10 +239,6 @@ class LLMOutputValidator:
         for pattern, replacement in patterns:
             sanitized = re.sub(pattern, replacement, sanitized)
         return sanitized
-
-
-def _is_truthy(value: str | None) -> bool:
-    return str(value).lower() in {"1", "true", "yes", "on"}
 
 
 def _strip_markdown_fence(raw: str) -> str:
@@ -603,7 +596,6 @@ def check_llm_health() -> str:
         return _last_llm_health_status
 
     offline_mode = settings.prguard_offline_mode
-    provider = settings.llm_provider
     api_key = settings.active_llm_api_key
     if offline_mode:
         _last_llm_health_status = "offline"

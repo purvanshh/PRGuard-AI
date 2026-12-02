@@ -9,7 +9,6 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List
 
 import redis
 
@@ -221,9 +220,6 @@ class SemanticCache:
             except Exception:
                 self._redis = None
         self._entries.clear()
-
-    def invalidate_prompt_version(self, prompt_version: str) -> None:
-        self.prompt_version = prompt_version
 
 
 class ModelRouter:
