@@ -6,7 +6,7 @@ import logging
 import shutil
 import subprocess
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 
 from prguard_ai.semgrep.parser import SemgrepFinding, parse_semgrep_json
 

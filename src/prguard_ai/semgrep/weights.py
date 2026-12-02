@@ -13,7 +13,7 @@ a PostgreSQL-backed feedback store.
 from __future__ import annotations
 
 import logging
-from typing import List, Optional, Protocol
+from typing import Optional, Protocol
 
 from prguard_ai.confidence.scoring_engine import SOURCE_WEIGHTS
 
