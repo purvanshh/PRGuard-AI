@@ -2,7 +2,7 @@
 
 # PRGuard AI
 
-**A production-grade, multi-agent pull request review system.**
+**A research-grade, multi-agent pull request reviewer: a student project about agent architecture.**
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
@@ -20,9 +20,18 @@
 
 ---
 
-Code review is a bottleneck in every engineering org: it consumes senior developer hours, slows delivery, and vulnerabilities slip through when reviews are rushed. PRGuard AI addresses this with a multi-agent system that analyzes pull requests across style, logic, and security dimensions using a mix of rule-based detectors, AST analysis, and LLM reasoning. In a real-world evaluation against 50 CVE-fix PRs from python/cpython and nodejs/node, the system achieved a 0.92 F1 score (0.92 precision, 0.92 recall).
+I built PRGuard AI to learn how a multi-agent system splits one job. Three agents read a pull request
+for style, logic and security, each running rule-based checks and AST analysis before asking a model.
+A coordinator questions their disagreements, and an arbitrator merges duplicate findings and labels
+how much of the evidence is checkable. The interesting part is the architecture, not the reviewer's
+accuracy: on its own synthetic benchmark about 3 in 10 findings are wrong, and the real-world test
+below is too small and too easy to support a stronger claim (see [Evaluation](#evaluation)).
 
-The system is built for production: asynchronous task queues with retry logic, PostgreSQL audit logging, circuit breakers on LLM calls, Redis-backed token budgeting, HMAC webhook verification, replay attack protection, rate limiting, sandboxed repository cloning with LRU-evicted caching, and structured JSON logging with OpenTelemetry trace propagation.
+The webhook path is built the way a hosted service would be: Celery task queues with retries,
+PostgreSQL audit logging, circuit breakers on model calls, Redis-backed token budgets, HMAC webhook
+verification, replay protection, rate limiting, sandboxed repository clones and structured JSON logs
+with OpenTelemetry traces. The public demo runs a cut-down version of it in one process (see
+[Architecture](#architecture)).
 
 ---
 
@@ -34,10 +43,26 @@ The system is built for production: asynchronous task queues with retry logic, P
 | **API** | [purvanshh-prguard-ai.hf.space](https://purvanshh-prguard-ai.hf.space/api/status): FastAPI in a single Hugging Face Docker Space |
 | **Launch video** | [frontend-chi-three-97.vercel.app/#story](https://frontend-chi-three-97.vercel.app/#story): 30 s, 1080p60, in the Story section of the app, with chapters |
 
-Paste a public GitHub pull request link or the output of `git diff`. No account is needed; each visitor
-gets 10 reviews an hour and diffs up to 300 KB. Reviews are kept in memory for one hour.
+The demo runs **GPT-5.4 mini** (OpenAI). It offers two things:
 
-What happens when you press **Start review** (the same flow the launch video animates):
+- **Pre-run examples.** Six reviews (five public pull requests and a diff with planted bugs) were run
+  ahead of time through the same pipeline and model, with
+  [`scripts/build_demos.py`](scripts/build_demos.py), and ship with the frontend. Opening one makes no
+  server call and spends no tokens, so there is no limit on them.
+- **One live review per hour per visitor**, for a public pull request link or a pasted `git diff` up to
+  300 KB. Live reviews are kept in memory for one hour.
+
+**Privacy warning.** The demo's OpenAI key has data sharing turned on, so OpenAI may use submitted diffs
+to train its models. Don't paste private code; the page and the [privacy page](https://frontend-chi-three-97.vercel.app/privacy/)
+say so too. To review private code, host your own copy with your own key.
+
+**Capacity.** The Space caps model usage at 2M tokens a day (`GLOBAL_DAILY_TOKEN_LIMIT`). The public
+pipeline makes four model calls per review (one per agent, plus the coordinator); the planted-bugs
+sample used about 3,900 tokens in its three agent calls, and a larger pull request uses proportionally
+more, up to the per-review cap. That is a few hundred small reviews a day at most, which is why the examples are
+pre-run and live reviews are limited to one an hour.
+
+What happens when you press **Run live review**:
 
 1. The browser sends `POST /api/reviews` with `{"pr_url": ...}` or `{"diff": ...}`.
 2. The API checks, in order, the per-IP rate limit, the diff size, and the client's daily token allowance, then queues a job and answers `202` with its id.
@@ -65,13 +90,17 @@ run only their rule-based passes and the report says so (for example "7 rule-bas
 - [Repository Structure](#repository-structure)
 - [Security](#security)
 - [Evaluation](#evaluation)
-- [Project Status](#project-status)
+- [Incidents](#incidents)
+- [Known Limitations](#known-limitations)
 - [Contributing](#contributing)
 - [License](#license)
 
 ---
 
 ## Architecture
+
+This is the full, webhook-driven design. It needs Celery workers, two Redis instances and PostgreSQL,
+and it is what `docker compose up` runs. The [public demo](#what-the-demo-runs) does not run all of it.
 
 ```mermaid
 flowchart TD
@@ -105,42 +134,63 @@ flowchart TD
     ARB --> C3["Audit Log (PostgreSQL)"]
 ```
 
+The Semgrep scanner in the diagram is **off by default**: `PRGUARD_FLAG_SEMGREP_INTEGRATION=false` with a
+0% rollout. It runs only when you turn the flag on.
 
+### What the demo runs
+
+The free Hugging Face Space can't host workers, a broker and a database, so the public API runs a cut-down
+pipeline in one container ([`src/prguard_ai/api/pipeline.py`](src/prguard_ai/api/pipeline.py)):
+
+| | Full system (webhook) | Public demo (Hugging Face Space) |
+|---|---|---|
+| Task execution | Celery workers, one queue per agent, retries | A thread pool inside the web process; Celery in eager mode |
+| Shared state | Redis | fakeredis, in memory |
+| Audit log | PostgreSQL | SQLite |
+| Rounds | Round 0, then a refinement loop (rounds 1-3) until the coordinator's stopping conditions hold | One round: agents, coordinator notes, arbitrator |
+| Semgrep | Optional, behind a feature flag | Off |
+| Repository context | Clone, sandbox and ChromaDB index | None: the diff only |
+| Output | PR comment, inline comments, audit row | JSON report in the web app |
 
 ---
 
 ## Example Output
 
-The following is a real review posted by PRGuard AI on a test pull request containing intentionally planted vulnerabilities:
+The planted-bugs sample from the demo, reviewed by the public pipeline on GPT-5.4 mini (the full report
+is the last entry in [`frontend/src/data/demos.json`](frontend/src/data/demos.json); model output varies
+from run to run):
 
 > **PRGuard AI Review**
 >
-> **Confidence:** Medium (2 rule-based, 3 LLM-reasoned, 2 verified by tool)
+> **Confidence:** High (10 rule-based, 6 LLM-reasoned, 7 verified by tool)
 >
-> **Style**
-> No issues detected.
+> - `HIGH` `app/users.py:4`: Hardcoded API key is embedded in source code (3 agents/findings corroborated this).
+> - `HIGH` `app/users.py:7`: Concatenating `user_id` into the SQL query breaks parameterization and can enable SQL injection (2 agents/findings corroborated this).
+> - `HIGH` `app/users.py:8`: SQL injection risk from concatenating untrusted `user_id` directly into the query string.
+> - `HIGH` `app/users.py:11`: Command injection via `shell=True` with interpolated input (3 agents/findings corroborated this).
+> - `HIGH` `app/users.py:12`: Command injection via shell invocation with untrusted `host` input.
+> - `MEDIUM` `app/users.py:14`: `average()` divides by `len(xs)` without checking for an empty sequence.
+> - `LOW` (4 more): missing docstrings, spacing, and the same division by zero rated as a denial-of-service risk.
 >
-> **Logic**
-> - `HIGH` (line 30): User-provided `probe_options` is interpolated directly into a shell command, allowing command injection.
-> - `MEDIUM` (line 31): `subprocess.run` is executed with `shell=True` inside an async endpoint, which blocks the event loop.
-> - `HIGH` (line 41): `fitz.open` may raise on malformed files; the exception is uncaught and will produce a 500 response.
-> - `MEDIUM` (line 44): Cache key derived from client-supplied filename causes cache collisions.
-> - `LOW` (line 50): The in-memory cache is unbounded and may cause memory exhaustion under load.
->
-> **Security**
-> - `HIGH` (line 30): User-controlled `probe_options` concatenated into a `shell=True` subprocess call — command injection risk.
->
-> **Disagreement Summary**
-> - Logic reports high-severity issues; Style does not.
-> - Security reports high-severity issues; Style does not.
+> **Disagreement Summary:** No major disagreements detected between agents.
 
-Medium and high-severity findings are additionally posted as inline comments on the specific diff lines (up to 10 per review).
+Two things this output shows honestly:
+
+- **Corroboration works only on exact locations.** The Security and Logic agents both reported the SQL
+  injection and the command injection, but one anchored each to the line before the other. The
+  arbitrator merges findings on the same file and line, so the pairs at lines 7/8 and 11/12 stay
+  separate. Merging nearby lines with matching messages is an open improvement.
+- **No false disagreement.** Style reports only style problems, so it staying silent about an injection is
+  not a disagreement. A disagreement is counted only when agents with overlapping scope (Security, Logic,
+  Semgrep) rate the same line differently.
+
+Medium and high-severity findings are additionally posted as inline comments on the specific diff lines (up to 10 per review) in webhook mode.
 
 ---
 
 ## Agent Breakdown
 
-Each agent runs as an independent Celery task on a dedicated queue with automatic retry (`autoretry_for=(Exception,)`, `retry_backoff=True`, `max_retries=1`) and a hard 5-minute task timeout.
+In webhook mode each agent runs as an independent Celery task on a dedicated queue with automatic retry (`autoretry_for=(Exception,)`, `retry_backoff=True`, `max_retries=1`) and a hard 5-minute task timeout.
 
 ### Style Agent
 
@@ -176,9 +226,11 @@ Detects vulnerabilities using pattern matching and security-focused LLM promptin
 
 Each rule-based detection function (`detect_sql_injection`, `detect_eval_usage`, `detect_hardcoded_secrets`) is independently exported and testable.
 
-### Semgrep Scanner (4th Parallel Task)
+### Semgrep Scanner (optional, off by default)
 
-Runs as a distinct Celery chord task alongside the Style, Logic, and Security agents. Unlike the LLM-based agents, Semgrep is deterministic and requires no refinement rounds.
+When enabled, Semgrep runs as a fourth Celery chord task alongside the Style, Logic, and Security agents.
+It is **disabled by default** (`PRGUARD_FLAG_SEMGREP_INTEGRATION=false`, rollout 0%) and never runs in the
+public demo. Unlike the LLM-based agents, Semgrep is deterministic and needs no refinement rounds.
 
 | Pass | Method | What It Catches |
 |------|--------|-----------------|
@@ -186,28 +238,37 @@ Runs as a distinct Celery chord task alongside the Style, Logic, and Security ag
 | Custom Rules | `rules/python/*.yaml` (test-first) | Project-specific anti-patterns (e.g., missing timeout on requests, credential logging) |
 | Diff-Aware | `--baseline-ref origin/main` | Only scans changed files in PRs, keeping scan time < 60 seconds |
 
-**Confidence Weight:** `semgrep` findings carry a deterministic `0.9` weight (`verified=True`), the highest in the system. Findings are deduplicated with LLM outputs by the Confidence Arbitrator based on file + line number.
-
-> **Note:** the Semgrep integration is feature-flag gated (`PRGUARD_FLAG_SEMGREP_INTEGRATION`, see [Environment Variables](#environment-variables)) and runs as a parallel chord task, so it does not add sequential latency to the end-to-end review.
+Semgrep findings count as deterministic evidence for the confidence tier (below) and are deduplicated
+with model findings by file and line.
 
 ---
 
 ## Confidence Scoring
 
-Every finding carries a `confidence_source` tag that maps to a numeric weight:
+PRGuard reports a **tier** (High, Medium or Low), not a probability. The tier says how much of the
+evidence behind the most serious findings can be checked, decided in
+[`confidence/scoring_engine.py`](src/prguard_ai/confidence/scoring_engine.py):
 
-| Source | Weight | Meaning |
-|--------|--------|---------|
-| `semgrep` | **0.9** | Deterministic AST scan finding: highest certainty, auto-verified |
-| `rule_based` | **0.9** | Deterministic pattern match: high certainty |
-| `llm_reasoning` | **0.6** | LLM-generated finding: moderate certainty |
-| `inferred` | **0.3** | Heuristic or indirect signal: low certainty |
+| Tier | Rule |
+|------|------|
+| **High** | Every finding at the top severity was raised by a rule or Semgrep, verified by a tool against the source, or sits on a line a rule, Semgrep or a tool also flagged. A review with no findings is also High. |
+| **Low** | A high-severity finding rests on model reasoning alone, or fewer than 1 in 5 findings are backed as above. |
+| **Medium** | Everything else. |
 
-**Per-agent score:** `refined = (base_confidence + avg_issue_weight) / 2`, clamped to `[0.0, 1.0]`.
+Each finding also carries its `confidence_source` (`rule_based`, `semgrep`, `llm_reasoning`, `inferred`,
+or a `+`-joined mix after merging) and a `verified` flag, and the report prints the counts, for example
+"10 rule-based, 6 LLM-reasoned, 7 verified by tool".
 
-**Aggregate score:** Agent scores are averaged, with a +0.1 boost (capped at 1.0) applied when any high-severity issue exists across any agent.
+The tiers are thresholds I chose, **not calibrated** against outcomes: nobody has checked that High-tier
+findings are right more often by a known margin. The `overall_confidence` number in the JSON is only the
+tier mapped to 0.9, 0.6 or 0.3 for sorting and metrics. The code also keeps per-finding source weights
+(0.88 rule-based, 0.62 model, 0.9 Semgrep) to order findings inside an agent; those are hand-picked
+constants too.
 
-**Disagreement detection:** The arbitrator compares severity distributions across agents and flags the review when one agent reports high-severity findings that another does not.
+**Disagreement detection:** a disagreement is counted only when two agents with overlapping scope
+(Security, Logic, Semgrep) flag the same file and line at different severities. Style is left out because
+it judges a different kind of problem. In webhook mode an unresolved high-severity disagreement keeps the
+refinement loop going for another round.
 
 ---
 
@@ -281,7 +342,7 @@ The server runs on `http://localhost:8000`.
 pytest
 ```
 
-The test suite enforces a minimum coverage threshold of 70%. 405 tests cover diff parsing, agent analysis, confidence scoring, evaluation infrastructure, model routing, scalability controls, distributed tracing, security hardening, human-in-the-loop review, circuit breaker behaviour, token budgeting, health checks, sanitization, repository caching, task registry, Celery task execution, Pydantic schemas, structured logging, tool executor (including all 14 per-agent tools), policy engine, feedback loop, prompt management, batch review scripts, the public web API, and the end-to-end pipeline. Current coverage is 79%.
+The test suite enforces a minimum coverage threshold of 70%. 414 tests cover diff parsing, agent analysis, confidence scoring, evaluation infrastructure, model routing, scalability controls, evaluation label-leakage checks, distributed tracing, security hardening, human-in-the-loop review, circuit breaker behaviour, token budgeting, health checks, sanitization, repository caching, task registry, Celery task execution, Pydantic schemas, structured logging, tool executor (including all 14 per-agent tools), policy engine, feedback loop, prompt management, batch review scripts, the public web API, and the end-to-end pipeline. Current coverage is 79%.
 
 ---
 
@@ -379,7 +440,7 @@ The client falls back to `GITHUB_TOKEN` if App credentials are not provided.
 | `PUBLIC_API_ENABLED` | No | `true` | Enables `/api/reviews` for the web frontend |
 | `CORS_ORIGINS` | No | `http://localhost:3000` | Comma-separated frontend origins |
 | `CORS_ORIGIN_REGEX` | No | `https://.*\.vercel\.app` | Extra allowed origins (Vercel previews) |
-| `PUBLIC_REVIEWS_PER_HOUR` | No | `10` | Public reviews per client IP per hour |
+| `PUBLIC_REVIEWS_PER_HOUR` | No | `1` | Live public reviews per client IP per hour (the site's examples are pre-run) |
 | `PUBLIC_MAX_DIFF_BYTES` | No | `300000` | Largest diff the public API accepts |
 | `GLOBAL_DAILY_LIMIT_USD` | No | `10.0` | Hard cap on total LLM spend per day (only matters when prices are set) |
 | `GLOBAL_DAILY_TOKEN_LIMIT` | No | `2000000` | Hard cap on total LLM tokens per day; keep it under your OpenAI data-sharing free allowance (`0` = off) |
@@ -392,14 +453,14 @@ The client falls back to `GITHUB_TOKEN` if App credentials are not provided.
 | `REPO_CACHE_MAX_SIZE_GB` | No | `10.0` | Maximum repository cache size before LRU eviction |
 | `MAX_FILES_PER_PR` | No | `50` | Maximum number of files analyzed per pull request |
 | `DAILY_LIMIT_USD` | No | `5.0` | Daily LLM spend limit in USD |
-| `MAX_TOKENS_PER_PR` | No | `8000` | Maximum tokens consumed per pull request |
+| `MAX_TOKENS_PER_PR` | No | `400000` | Maximum tokens (prompt + completion) per review |
 | `LLM_CIRCUIT_FAIL_MAX` | No | `5` | Failure threshold before the LLM circuit breaker opens |
 | `LLM_CIRCUIT_RESET_TIMEOUT` | No | `60` | Seconds before the circuit breaker attempts recovery |
 | `PRGUARD_OFFLINE_MODE` | No | `false` | Disable external calls for offline testing |
 | `GITHUB_APP_ID` | No | — | GitHub App ID |
 | `GITHUB_APP_INSTALLATION_ID` | No | — | GitHub App installation ID |
 | `GITHUB_APP_PRIVATE_KEY` | No | — | PEM private key string or file path |
-| `ADMIN_TOKEN` | No | `admin-secret-token` | Bearer token for the `/config` admin endpoint |
+| `ADMIN_TOKEN` | For `/config` | — (no default) | Bearer token for the `/config` admin endpoint. When unset, `/config` is disabled and answers 503 |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | No | `http://localhost:4317` | OpenTelemetry OTLP collector endpoint |
 | `PRGUARD_FLAG_SEMGREP_INTEGRATION` | No | `false` | Master feature flag for the Semgrep integration |
 | `PRGUARD_FLAG_SEMGREP_INTEGRATION_ROLLOUT_PERCENT` | No | `0` | Per-repo gradual rollout (0–100). E.g., `10` means 10% of repos get scanned |
@@ -470,7 +531,7 @@ prguard-ai/
 ├── rules/                   # Custom Semgrep rules (Python, JavaScript, Go, Rust)
 ├── scripts/                 # Demo, evaluation, benchmark and deploy scripts
 ├── terraform/               # Infrastructure as code
-├── tests/                   # Unit and integration test suite (405 tests, 79% coverage)
+├── tests/                   # Unit and integration test suite (414 tests, 79% coverage)
 ├── .github/workflows/       # GitHub Actions CI pipeline
 ├── Dockerfile               # Python 3.11-slim container image
 ├── docker-compose.yml       # Multi-service orchestration (API, worker, Redis, PostgreSQL)
@@ -492,10 +553,14 @@ prguard-ai/
 - **Sandboxed repository clones** with guaranteed cleanup on completion
 - **LLM output sanitization**: HTML escaping, non-printable character stripping, and per-agent issue caps
 - **Secrets never logged**: structured logging masks all sensitive configuration values
+- **No default admin credential**: `/config` stays disabled (503) until `ADMIN_TOKEN` is set, and the token is compared in constant time
 
 ---
 
 ## Evaluation
+
+Read these numbers as a sanity check on a student project, not as evidence that PRGuard catches
+vulnerabilities before they merge.
 
 ### Synthetic Benchmark (200 fixtures, CI/regression)
 
@@ -505,20 +570,49 @@ prguard-ai/
 | Recall | 0.96 |
 | F1 | 0.82 |
 
+This is the closest number to what a user sees: high recall, and about **3 in 10 findings wrong**.
+
 ### Real-World CVE Evaluation (50 PRs, python/cpython)
 
-50 CVE-fix PRs scraped from `python/cpython` (and `nodejs/node`) via GitHub search. Ground truth derived from CVE descriptions and commit messages. Evaluation run with DeepSeek API (`deepseek-chat`).
+50 merged pull requests from `python/cpython`, found through GitHub search: 25 that fix a CVE or
+security issue and 25 that don't. **I labelled them myself** from the CVE descriptions and commit
+messages; nobody else checked the labels. The run used DeepSeek (`deepseek-chat`), **not the GPT-5.4 mini
+the demo runs**, so these numbers don't describe the deployed model.
+
+Scoring is per pull request: a vulnerable PR counts as a hit when the Security agent raises *any* finding,
+with no check that the finding points at the CVE's file or line.
 
 | | Batch 1 (10 PRs) | Batch 2 (40 PRs) | Combined (50) |
 |---|---|---|---|
 | True Positives | 6 | 17 | 23 |
 | False Positives | 1 | 1 | 2 |
 | False Negatives | 2 | 0 | 2 |
-| **Precision** | 0.86 | **0.94** | **0.92** |
-| **Recall** | 0.75 | **1.00** | **0.92** |
-| **F1** | **0.80** | **0.97** | **0.92** |
+| True Negatives | 1 | 22 | 23 |
+| **Precision** | 0.86 | 0.94 | **0.92** (95% CI 0.75-0.98) |
+| **Recall** | 0.75 | 1.00 | **0.92** (95% CI 0.75-0.98) |
+| **F1** | 0.80 | 0.97 | **0.92** |
 
-**Gap analysis:** Real-world F1 (0.92) exceeds synthetic F1 (0.82), indicating the system generalizes to unseen, real-world patches. Batch 2 achieved 17/17 security PR detection with zero false negatives. The only false positive across both batches (PR 100373) flagged a legitimate DER certificate concern that was not CVE-tagged. The 2 batch 1 false negatives are attributed to silent empty responses from the LLM under rapid-fire evaluation; retry-with-backoff at the LLM call level is a known gap.
+Intervals are 95% Wilson intervals. With 25 positives and 25 negatives, the true precision and recall
+could each be anywhere from about 0.75 to 0.98.
+
+**Why the 0.92 overstates the system:**
+
+- **Label leakage.** These are the fix PRs, and CPython fixes ship a `Misc/NEWS.d` changelog entry. In 24 of
+  the 25 vulnerable PRs, the diff's added lines mention "CVE", "security" or "vulnerab…", against 5 of the
+  25 safe ones. The PR title never reached the model, but this text did, so the run largely measures
+  whether the model can read the answer. `batch_review.py --strip-changelog` removes changelog files;
+  that brings the leak down to 9 of 25 (the rest are CVE mentions in code comments and tests). I haven't
+  re-run the evaluation on stripped diffs yet.
+- **The wrong task.** Flagging a security concern in the PR that *fixes* a bug is not catching the bug
+  before it merges, which is what a reviewer is for. A fair test would review the vulnerable code, for
+  example the parent commit of each fix.
+- **Easy and small.** One repository, one language, and 50 PRs. The real-world F1 beating the synthetic
+  F1 doesn't show the system generalizes; the real set is smaller and, with the leak, easier.
+
+**Errors:** the 2 false positives are one per batch: PR 115164 (XML parser test fixes, flagged for XML bomb
+/ XXE) and PR 100373 (flagged a DER certificate concern that isn't CVE-tagged). The 2 false negatives in
+batch 1 (PRs 146026 and 146027) came back as empty model responses during a fast batch run; retry with
+backoff at the model-call level is a known gap.
 
 ### Running Evaluation
 
@@ -527,20 +621,23 @@ prguard-ai/
 python -m prguard_ai.evaluation.evaluator --dataset src/prguard_ai/evaluation/dataset/
 
 # Scrape and review CVE PRs (requires DEEPSEEK_API_KEY + gh CLI)
-python scripts/scrape_cve_prs.py --repos python/cpython nodejs/node --total 40 --out dataset/real_cve_prs_batch2
-python scripts/batch_review.py --input dataset/real_cve_prs_batch2 --parallel 4 --output dataset/real_cve_prs_batch2/results.json
+python scripts/scrape_cve_prs.py --repos python/cpython --total 40 --out dataset/real_cve_prs_batch2
+python scripts/batch_review.py --input dataset/real_cve_prs_batch2 --parallel 4 \
+  --output dataset/real_cve_prs_batch2/results.json --strip-changelog   # drop NEWS entries that leak the label
 
-# Generate labels template and evaluate
+# Generate labels template and evaluate one batch
 python scripts/generate_labels_template.py --results dataset/real_cve_prs_batch2/results.json --manifest dataset/real_cve_prs_batch2/manifest.json --output dataset/real_cve_prs_batch2/labels.jsonl
 python scripts/analyze_real_results.py --labels dataset/real_cve_prs_batch2/labels.jsonl --results dataset/real_cve_prs_batch2/results.json
 
-# Batch 1 evaluation
-python scripts/analyze_real_results.py
+# Both batches together, with true negatives, 95% intervals and the leakage counts
+python scripts/analyze_real_results.py --combined
 ```
 
 ---
 
-## Production Incidents
+## Incidents
+
+Both happened while running the evaluation batches, not in a hosted deployment.
 
 ### The Batch Review That Vanished
 
@@ -575,17 +672,19 @@ The `pr_id` was `None` because the prompt injection detector reads the PR number
 
 ## Known Limitations
 
-PRGuard AI is a research-grade system with the following known gaps:
+PRGuard AI is a research-grade student project with the following known gaps:
 
 - **Rule-based detectors are shallow**: Pattern-matched detections (`detect_off_by_one`, `detect_none_dereference`, etc.) use simple regex heuristics that produce false positives on complex code. They are a complement to the LLM, not a replacement for static analysis tools like Semgrep or CodeQL.
-- **LLM cost and latency**: Each PR review triggers 12+ LLM calls (3 agents x 3 refinement rounds + coordinator + arbitrator + refinement messages). At DeepSeek pricing ($0.50/M input tokens, $2.00/M output tokens), a moderate PR costs ~$0.01-$0.03. The circuit breaker and token budget mitigate runaway costs but can silently skip analysis.
+- **LLM cost and latency**: In webhook mode a review makes 12+ model calls (3 agents x up to 3 refinement rounds, plus coordinator and arbitrator); the public demo's single round makes about 4. The circuit breaker and token budgets prevent runaway cost, but when they trip an agent skips its model pass (the report shows it as rule-based only).
 - **Multi-language support is uneven**: AST parsing and rule detectors are Python-heavy. Go, TypeScript, Rust, and other languages rely almost entirely on the LLM pass without strong static checks.
 - **No incremental analysis**: Every PR is fully re-analysed; there is no diff-aware caching of file-level analysis results across sequential PRs.
 - **Chunked PR analysis is not yet implemented**: For PRs exceeding 50 files or 5000 lines, the system truncates rather than chunking and merging.
 - **CVE lookup is a stub**: `cve_lookup` shells out to `pip-audit` when `requirements.txt` is present; it does not query the GitHub Advisory Database or NVD directly.
 - **Secret scanning is regex-only**: `secret_scan` uses hand-written regex patterns with no entropy analysis or pre-commit hook integration. It will miss obfuscated or structured secrets like JWT tokens with low entropy.
 - **Symbolic execution is path-counting, not constraint solving**: `symbolic_execute` enumerates AST branches but does not solve path constraints; it cannot prove reachability or detect contradictions.
-- **Confidence is tiered**: PRGuard reports High/Medium/Low confidence with source and verification counts instead of pretending decimal scores are probabilities.
+- **Confidence tiers are uncalibrated**: the High/Medium/Low thresholds and the per-source weights are hand-picked; they describe how checkable the evidence is, not how likely a finding is to be right.
+- **Deduplication is location-exact**: two agents reporting the same bug one line apart produce two findings.
+- **The demo is not the full system**: see [What the demo runs](#what-the-demo-runs).
 
 ---
 
