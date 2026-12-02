@@ -8,6 +8,9 @@ Usage:
         --input dataset/real_cve_prs_batch2 \
         --parallel 4 \
         --output dataset/real_cve_prs_batch2/results.json
+
+    Add --strip-changelog to remove Misc/NEWS.d and other changelog files from
+    each diff first. Those files often name the CVE, which leaks the label.
 """
 
 import argparse
@@ -20,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from prguard_ai.analysis.diff_parser import parse_diff
+from prguard_ai.evaluation.leakage import has_leak, strip_changelog_files
 from prguard_ai.agents.style_agent import StyleAgent
 from prguard_ai.agents.logic_agent import LogicAgent
 from prguard_ai.agents.security_agent import SecurityAgent
@@ -102,6 +106,11 @@ def main():
     parser.add_argument("--parallel", type=int, default=4, help="Parallel reviewers")
     parser.add_argument("--manifest", default="manifest.json", help="Manifest filename in input dir")
     parser.add_argument("--resume", action="store_true", help="Resume from existing results")
+    parser.add_argument(
+        "--strip-changelog",
+        action="store_true",
+        help="Remove NEWS/changelog files from each diff so the CVE text does not leak the label",
+    )
     args = parser.parse_args()
 
     input_dir = Path(args.input)
@@ -134,6 +143,11 @@ def main():
         if existing:
             print_summary(existing)
         return
+
+    if args.strip_changelog:
+        diffs = [(pid, strip_changelog_files(text)) for pid, text in diffs]
+        leaky = sum(has_leak(text) for _, text in diffs)
+        print(f"Stripped changelog files; {leaky} of {len(diffs)} diffs still mention CVE/security in added lines")
 
     print(f"Reviewing {len(diffs)} PRs ({args.parallel} parallel)...\n")
 
