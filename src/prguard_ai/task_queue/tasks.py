@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Dict
+from typing import Any
 
 from prguard_ai.task_queue.celery_app import celery_app
 from prguard_ai.gh_client.github_client import post_pr_comment, post_inline_comment, format_pr_review

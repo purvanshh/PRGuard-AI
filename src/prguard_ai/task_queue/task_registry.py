@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, Final
+from typing import Any, Dict
 
 from prguard_ai.task_queue.redis_client import get_redis
 

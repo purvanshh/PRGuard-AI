@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import json
 from typing import Any, Dict
 
@@ -222,7 +221,6 @@ def refine_agent(pr_id: str, agent_name: str) -> dict:
     """Celery task that executes an agent's refinement pass with tool access."""
     from prguard_ai.db.redis_client import get_review_context, store_review_agent_output
     from prguard_ai.agents import get_agent_by_name
-    from prguard_ai.schemas.agent_output import AgentOutput
 
     with _TRACER.start_as_current_span(f"refine_{agent_name}") as span:
         span.set_attribute("pr.id", pr_id)
@@ -256,7 +254,7 @@ __all__ = [
 
 # Import orchestrator tasks to register them with Celery and avoid circular imports
 from prguard_ai.task_queue.orchestrator import review_pr
-import prguard_ai.task_queue.tasks
+import prguard_ai.task_queue.tasks  # noqa: F401  (registers Celery tasks)
 
 from celery.signals import after_setup_logger
 
