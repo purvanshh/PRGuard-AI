@@ -1,21 +1,34 @@
-/* Real public pull requests (checked on GitHub) offered as one-click examples. */
-export interface Example {
-  url: string;
-  repo: string;
-  number: number;
-  title: string;
-  author: string;
-  add: number;
-  del: number;
+import demos from "@/data/demos.json";
+import type { ReviewJob } from "@/lib/api";
+
+/* Pre-run reviews, made by scripts/build_demos.py with the same pipeline and model as a live review.
+   Opening one costs no model tokens, so the demo can offer them without a limit. */
+export type DemoJob = ReviewJob & { prerun_at?: string };
+export const DEMOS = demos as unknown as DemoJob[];
+
+/* CPython backports start with a branch tag ("[3.15] gh-150743: …"). Drop it for display: the design
+   kit outlines any bracketed text in red as a leftover placeholder. */
+export function displayTitle(title: string | null | undefined): string | null {
+  return title ? title.replace(/^\[[^\]]+\]\s*/, "") : null;
 }
 
-export const EXAMPLES: Example[] = [
-  { url: "https://github.com/psf/requests/pull/6710", repo: "psf/requests", number: 6710, title: "Move _get_connection to get_connection_with_tls_context", author: "nateprewitt", add: 31, del: 6 },
-  { url: "https://github.com/python/cpython/pull/152523", repo: "python/cpython", number: 152523, title: "Limit trailer lines and interim responses read by http.client", author: "miss-islington", add: 123, del: 1 },
-  { url: "https://github.com/python/cpython/pull/120000", repo: "python/cpython", number: 120000, title: "Fix potential race condition in _Py_ExplicitMergeRefcount", author: "colesbury", add: 11, del: 8 },
-  { url: "https://github.com/python/cpython/pull/112714", repo: "python/cpython", number: 112714, title: "Add support for 'partitioned' attribute in http.cookies", author: "giles-v", add: 28, del: 1 },
-  { url: "https://github.com/django/django/pull/17000", repo: "django/django", number: 17000, title: "Updated asgiref dependency for 5.0 release series", author: "felixxm", add: 6, del: 3 },
-];
+export interface Example {
+  label: string;
+  repo: string;
+  title: string;
+  add: number | null;
+  del: number | null;
+  job: DemoJob;
+}
+
+export const EXAMPLES: Example[] = DEMOS.map((job) => ({
+  label: job.label,
+  repo: job.source === "diff" ? "Pasted diff" : job.label.split("#")[0],
+  title: displayTitle(job.pr?.title) ?? "A short diff with planted bugs",
+  add: job.pr?.additions ?? null,
+  del: job.pr?.deletions ?? null,
+  job,
+}));
 
 export const SAMPLE_DIFF = `diff --git a/app/users.py b/app/users.py
 --- a/app/users.py

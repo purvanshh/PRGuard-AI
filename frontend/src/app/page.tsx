@@ -14,14 +14,14 @@ export default function Home() {
       <header className="nav nav--centre" dangerouslySetInnerHTML={html(NAV)} />
       <main id="top">
         <section className="hero hero--centred" data-enter aria-labelledby="hero-h" dangerouslySetInnerHTML={html(HERO)} />
+        <section className="section g2m" id="agents" aria-labelledby="agents-h" dangerouslySetInnerHTML={html(AGENTS)} />
+        <StorySection />
         <section className="section" id="review" aria-labelledby="review-h">
           <div className="wrap">
             <div className="grid" dangerouslySetInnerHTML={html(REVIEW_HEAD)} />
             <ReviewApp />
           </div>
         </section>
-        <section className="section g2m" id="agents" aria-labelledby="agents-h" dangerouslySetInnerHTML={html(AGENTS)} />
-        <StorySection />
         <section className="section statement" id="statement" data-moment="letters-assemble" aria-labelledby="statement-h" dangerouslySetInnerHTML={html(STATEMENT)} />
         <section className="section g2m" id="results" aria-labelledby="results-h" dangerouslySetInnerHTML={html(RESULTS)} />
         <section className="section" id="questions" aria-labelledby="questions-h" dangerouslySetInnerHTML={html(FAQ)} />

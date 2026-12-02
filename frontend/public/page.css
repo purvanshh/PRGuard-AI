@@ -61,6 +61,7 @@ li + li > .rv-row { box-shadow: inset 0 1px 0 var(--u-line); }
 .rv__go--block { justify-self: start; }
 .rv__go:disabled { opacity: .7; cursor: progress; }
 .rv__error { margin: 0; font-size: 13px; color: #ff9aa0; }
+.rv__live-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--u-muted); }
 
 .rv__scroll { grid-template-columns: minmax(0, 1fr); overflow-y: auto; padding: 16px 20px 72px; display: grid; align-content: start; gap: 16px; overscroll-behavior: contain; }
 .rv__phone-examples { display: none; }
@@ -185,7 +186,7 @@ li + li > .rv-row { box-shadow: inset 0 1px 0 var(--u-line); }
   .rv__eyebrow { display: none; }
   #review > .wrap > .grid > p { display: none; }
   .pill__more { display: none; }
-  #questions .faq__item:nth-child(n+4), #questions .span-5 > p:first-of-type { display: none; }
+  #questions .span-5 > p:first-of-type { display: none; }
   #questions .built-on { margin-top: var(--s-5); }
 }
 @media (max-width: 639px) { #agents .frame--split, #results .frame--split { aspect-ratio: 4 / 3; } }
@@ -219,10 +220,10 @@ li + li > .rv-row { box-shadow: inset 0 1px 0 var(--u-line); }
 .site-footer.bwf[data-in] .bwf-label::after { --bwf-line: 1; transition: none; }
 
 /* ---------- story section (#story) ---------- */
-/* The kit fixes every section at one screen tall; the video, chapters and steps need more, so this one
-   grows with its content (at least a screen) instead of laying its last rows over the statement. */
-main > #story { height: auto; min-height: 100vh; min-height: 100svh; }
-main > #story > .wrap { height: auto; }
+/* The kit fixes every section at one screen tall; the story's video and the seven questions need more,
+   so these grow with their content (at least a screen) instead of laying their last rows over the next section. */
+main > :is(#story, #questions) { height: auto; min-height: 100vh; min-height: 100svh; }
+main > :is(#story, #questions) > .wrap { height: auto; }
 .story-eyebrow { font: 500 13px/1 var(--font-mono); letter-spacing: .2em; text-transform: uppercase; color: var(--p-accent); }
 .story-h { font: var(--display-weight) var(--t-h1)/1.05 var(--font-display); letter-spacing: var(--display-tracking); color: var(--p-ink); }
 .story-lead { max-width: 640px; font-size: var(--t-lead); line-height: 1.5; color: var(--p-muted); }

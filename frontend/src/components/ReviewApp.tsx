@@ -1,9 +1,8 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import sample from "@/data/sample-review.json";
 import { ApiError, Finding, getReview, ReviewJob, StageName, startReview } from "@/lib/api";
-import { EXAMPLES, Example, SAMPLE_DIFF } from "./examples";
+import { DemoJob, EXAMPLES, Example, SAMPLE_DIFF, displayTitle } from "./examples";
 
 const STAGES: { id: StageName; label: string }[] = [
   { id: "fetch", label: "Fetch" },
@@ -15,7 +14,7 @@ const STAGES: { id: StageName; label: string }[] = [
 ];
 
 const POLL_MS = 1200;
-const SAMPLE_JOB = sample as unknown as ReviewJob;
+const FIRST_DEMO = EXAMPLES[0].job;
 
 interface HistoryItem {
   id: string;
@@ -56,7 +55,8 @@ export default function ReviewApp() {
   const [url, setUrl] = useState("");
   const [diff, setDiff] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
-  const [job, setJob] = useState<ReviewJob>(SAMPLE_JOB);
+  const [job, setJob] = useState<ReviewJob>(FIRST_DEMO);
+  // True while a pre-run example is open (no live job, no polling).
   const [isSample, setIsSample] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -141,10 +141,17 @@ export default function ReviewApp() {
     }
   };
 
+  // Examples are pre-run: open the stored review instead of starting a live one.
   const tryExample = (ex: Example) => {
-    setMode("url");
-    setUrl(ex.url);
-    run({ pr_url: ex.url });
+    stopPolling();
+    activeId.current = null;
+    setRequestError(null);
+    setFieldError(null);
+    setIsSample(true);
+    setCopied(false);
+    setExpanded(true);
+    setJob(ex.job);
+    reportRef.current?.scrollTo({ top: 0 });
   };
 
   const showHistory = (item: HistoryItem) => {
@@ -179,16 +186,8 @@ export default function ReviewApp() {
     }
   };
 
-  const rowStatus = (ex: Example) => {
-    const label = `${ex.repo}#${ex.number}`;
-    if (job.label === label && !isSample) {
-      if (job.status === "running" || job.status === "queued") return { cls: "is-work", text: "Reviewing" };
-      if (job.status === "done") return { cls: "is-done", text: "Reviewed" };
-      if (job.status === "failed") return { cls: "is-you", text: "Failed" };
-    }
-    if (isSample && label === SAMPLE_JOB.label) return { cls: "is-done", text: "Reviewed" };
-    return { cls: "", text: "Try it" };
-  };
+  const rowStatus = (ex: Example) =>
+    isSample && job.id === ex.job.id ? { cls: "is-done", text: "Open" } : { cls: "", text: "Pre-run" };
 
   return (
     <div className="ui ui-app app fill" data-review-app>
@@ -215,12 +214,12 @@ export default function ReviewApp() {
                 {view === "examples" &&
                   EXAMPLES.map((ex) => {
                     const st = rowStatus(ex);
-                    const selected = job.label === `${ex.repo}#${ex.number}`;
+                    const selected = isSample && job.id === ex.job.id;
                     return (
-                      <li key={ex.url}>
-                        <button type="button" className={`ui-win__row rv-row ${selected ? "is-sel" : ""}`} onClick={() => tryExample(ex)} disabled={busy} aria-label={`Review ${ex.repo} pull request ${ex.number}: ${ex.title}`}>
+                      <li key={ex.job.id}>
+                        <button type="button" className={`ui-win__row rv-row ${selected ? "is-sel" : ""}`} onClick={() => tryExample(ex)} disabled={busy} aria-label={`Open the pre-run review of ${ex.label}: ${ex.title}`}>
                           <Avatar repo={ex.repo} />
-                          <span className="ui-win__who">{ex.repo}#{ex.number}</span>
+                          <span className="ui-win__who">{ex.label}</span>
                           <span className="ui-win__sub" title={ex.title}>{clip(ex.title)}</span>
                           <span className={`ui-win__st ${st.cls}`}>{st.text}</span>
                         </button>
@@ -242,7 +241,7 @@ export default function ReviewApp() {
                       </li>
                     ))
                   ) : (
-                    <li className="rv-empty">Reviews you run appear here until you close the tab.</li>
+                    <li className="rv-empty">Your live review appears here until you close the tab.</li>
                   ))}
               </ul>
             </div>
@@ -263,7 +262,7 @@ export default function ReviewApp() {
                 <label htmlFor="rv-url">GitHub pull request</label>
                 <div className="rv__row">
                   <input id="rv-url" name="pr_url" type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://github.com/owner/repo/pull/123" value={url} onChange={(e) => setUrl(e.target.value)} aria-invalid={!!fieldError} aria-describedby={fieldError ? "rv-err" : undefined} />
-                  <button className="ui-btn rv__go" type="submit" disabled={busy}>{busy ? "Reviewing…" : "Start review"}</button>
+                  <button className="ui-btn rv__go" type="submit" disabled={busy}>{busy ? "Reviewing…" : "Run live review"}</button>
                 </div>
               </div>
             ) : (
@@ -273,16 +272,20 @@ export default function ReviewApp() {
                   <button type="button" className="ui-btn ui-btn--sm ui-btn--quiet" onClick={() => setDiff(SAMPLE_DIFF)}>Use a sample with bugs</button>
                 </div>
                 <textarea id="rv-diff" name="diff" rows={6} spellCheck={false} placeholder={"diff --git a/app.py b/app.py\n…"} value={diff} onChange={(e) => setDiff(e.target.value)} aria-invalid={!!fieldError} aria-describedby={fieldError ? "rv-err" : undefined} />
-                <button className="ui-btn rv__go rv__go--block" type="submit" disabled={busy}>{busy ? "Reviewing…" : "Start review"}</button>
+                <button className="ui-btn rv__go rv__go--block" type="submit" disabled={busy}>{busy ? "Reviewing…" : "Run live review"}</button>
               </div>
             )}
             {fieldError && <p className="rv__error" id="rv-err">{fieldError}</p>}
+            <p className="rv__live-note">
+              One live review per hour, on GPT-5.4 mini. The examples on the left are pre-run and free to open.
+              Don&rsquo;t paste private code: diffs go to OpenAI with data sharing on, so OpenAI may train on them.
+            </p>
           </form>
 
           <div className="rv__scroll" ref={reportRef} aria-live="polite">
             <div className="rv__phone-examples">
               {EXAMPLES.slice(0, 3).map((ex) => (
-                <button key={ex.url} type="button" className="ui-btn ui-btn--sm rv-chip" onClick={() => tryExample(ex)} disabled={busy}>{ex.repo}#{ex.number}</button>
+                <button key={ex.job.id} type="button" className="ui-btn ui-btn--sm rv-chip" onClick={() => tryExample(ex)} disabled={busy}>{ex.label}</button>
               ))}
             </div>
 
@@ -314,11 +317,11 @@ export default function ReviewApp() {
 
             <header className="rv__head">
               <p className="rv__eyebrow">
-                {isSample ? "Example review" : job.source === "diff" ? "Pasted diff" : job.label}
+                {isSample ? `Pre-run example${(job as DemoJob).prerun_at ? `, ${(job as DemoJob).prerun_at}` : ""}` : job.source === "diff" ? "Pasted diff" : job.label}
                 {result ? ` · ${result.duration_seconds.toFixed(1)} s · ${result.model}` : ""}
               </p>
               <p className="rv__title">
-                {job.pr?.title || (job.source === "diff" ? "Your diff" : job.label)}
+                {displayTitle(job.pr?.title) || (isSample ? job.label : job.source === "diff" ? "Your diff" : job.label)}
               </p>
               {job.pr && (
                 <p className="rv__meta">

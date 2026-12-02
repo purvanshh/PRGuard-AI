@@ -5,7 +5,7 @@ const STEPS = [
   {
     n: "01",
     title: "The product",
-    body: "Paste a GitHub pull request link or the output of git diff, then start a review. No account, ten reviews an hour.",
+    body: "Open a pre-run example, or paste a GitHub pull request link or the output of git diff for one live review an hour. No account needed.",
   },
   {
     n: "02",

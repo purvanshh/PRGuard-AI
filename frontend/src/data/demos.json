@@ -1,0 +1,1215 @@
+[
+ {
+  "id": "39a1225db0274e8e80c8c19f9c91e748",
+  "status": "done",
+  "source": "url",
+  "label": "psf/requests#6710",
+  "stages": {
+   "fetch": {
+    "status": "done"
+   },
+   "security": {
+    "status": "done",
+    "issues": 0,
+    "seconds": 2.18,
+    "llm_skipped": false
+   },
+   "logic": {
+    "status": "done",
+    "issues": 2,
+    "seconds": 6.45,
+    "llm_skipped": false
+   },
+   "style": {
+    "status": "done",
+    "issues": 6,
+    "seconds": 5.58,
+    "llm_skipped": false
+   },
+   "coordinator": {
+    "status": "done",
+    "notes": 6
+   },
+   "arbitrator": {
+    "status": "done",
+    "issues": 5
+   }
+  },
+  "pr": {
+   "title": "Move _get_connection to get_connection_with_tls_context",
+   "url": "https://github.com/psf/requests/pull/6710",
+   "author": "nateprewitt",
+   "state": "merged",
+   "additions": 31,
+   "deletions": 6,
+   "changed_files": 1,
+   "base": "main",
+   "head": "api_rename"
+  },
+  "result": {
+   "pr_id": "psf/requests#6710:39a1225d",
+   "model": "gpt-5.4-mini",
+   "files_changed": [
+    "src/requests/adapters.py"
+   ],
+   "overall_confidence": 0.9,
+   "tier": "high",
+   "tier_breakdown": {
+    "total": 8,
+    "rule_based": 4,
+    "semgrep": 0,
+    "llm_reasoning": 4,
+    "inferred": 0,
+    "verified": 4
+   },
+   "stats": {
+    "high": 1,
+    "medium": 0,
+    "low": 4
+   },
+   "issues": [
+    {
+     "line": 555,
+     "severity": "high",
+     "message": "Changing send() to call get_connection_with_tls_context() bypasses any existing subclasses that only override get_connection(). Those adapters will silently stop using their custom connection selection logic, which can change proxy/TLS behavior or break requests entirely. (2 agents/findings corroborated this.)",
+     "evidence": "conn = self.get_connection_with_tls_context(\n                request, verify, proxies=proxies, cert=cert\n            )",
+     "confidence_source": "llm_reasoning+rule_based",
+     "file_path": "src/requests/adapters.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "multiple"
+    },
+    {
+     "line": 12,
+     "severity": "low",
+     "message": "Module is missing a module-level docstring. (2 agents/findings corroborated this.)",
+     "evidence": "import warnings",
+     "confidence_source": "rule_based",
+     "file_path": "src/requests/adapters.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 378,
+     "severity": "low",
+     "message": "Docstring summary runs directly into the detailed description without a blank line, which makes the new API docs harder to scan. (2 agents/findings corroborated this.)",
+     "evidence": "\"\"\"Returns a urllib3 connection for the given request and TLS settings.\n        This should not be called from user code...\"\"\"",
+     "confidence_source": "llm_reasoning+rule_based",
+     "file_path": "src/requests/adapters.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 417,
+     "severity": "low",
+     "message": "The deprecation notice is embedded in the method docstring as an all-caps prefix, which is visually inconsistent with the surrounding documentation style.",
+     "evidence": "\"\"\"DEPRECATED: Users should move to `get_connection_with_tls_context`",
+     "confidence_source": "llm_reasoning",
+     "file_path": "src/requests/adapters.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 428,
+     "severity": "low",
+     "message": "The deprecation warning lacks a stacklevel, so the warning will point to requests internals instead of the caller, making it harder to locate subclasses that need migration.",
+     "evidence": "warnings.warn(\n            (\n                \"`get_connection` has been deprecated...\",\n            ),\n            DeprecationWarning,\n        )",
+     "confidence_source": "llm_reasoning",
+     "file_path": "src/requests/adapters.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "logic"
+    }
+   ],
+   "agents": [
+    {
+     "agent": "security",
+     "confidence": 0.55,
+     "issues": 0,
+     "seconds": 2.18,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "security: plan tool=dependency_scan because Dynamic need: dependency_scan",
+      "security: reflect tool=dependency_scan status=ok",
+      "security: plan tool=cve_lookup because Dynamic need: cve_lookup",
+      "security: reflect tool=cve_lookup status=ok",
+      "security: flagged potential prompt injection for manual review",
+      "security: synthesized LLM findings after dependency and history checks",
+      "security: flagged potential prompt injection for manual review",
+      "security: synthesized LLM findings after dependency and history checks"
+     ]
+    },
+    {
+     "agent": "logic",
+     "confidence": 0.708,
+     "issues": 2,
+     "seconds": 6.45,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "logic: plan tool=get_type_info because Dynamic need: get_type_info",
+      "logic: reflect tool=get_type_info status=error",
+      "logic: plan tool=run_test because Dynamic need: run_test",
+      "logic: reflect tool=run_test status=ok",
+      "logic: plan tool=symbolic_execute because Dynamic need: symbolic_execute",
+      "logic: reflect tool=symbolic_execute status=error",
+      "logic: synthesized LLM findings after AST and test/tool inspection",
+      "logic: synthesized LLM findings after AST and test/tool inspection"
+     ]
+    },
+    {
+     "agent": "style",
+     "confidence": 0.738,
+     "issues": 6,
+     "seconds": 5.58,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "style: plan tool=run_linter because Dynamic need: run_linter",
+      "style: reflect tool=run_linter status=error",
+      "style: plan tool=check_formatting because Dynamic need: check_formatting",
+      "style: reflect tool=check_formatting status=error",
+      "style: plan tool=read_file because Dynamic need: read_file",
+      "style: reflect tool=read_file status=error",
+      "style: synthesized LLM findings after grounding with repo examples",
+      "style: synthesized LLM findings after grounding with repo examples"
+     ]
+    }
+   ],
+   "disagreements": [],
+   "coordinator_notes": [
+    "Security agent: no findings, but the new `send()` path may alter proxy/TLS selection through subclass overrides; please justify why this is not a security-relevant regression.",
+    "Style agent: several findings are low-signal or unverified (`module-level docstring`, `docstring formatting`); please separate cosmetic issues from the verified `unused import`/`unused variable` cases.",
+    "Logic agent: the subclass-breakage claim is plausible, but the evidence is incomplete without checking whether `get_connection()` remains part of the public override contract or is already deprecated in downstream adapters.",
+    "Do we have compatibility data or tests showing third-party adapters override `get_connection()` without also overriding `send()`?",
+    "Can we confirm whether `get_connection_with_tls_context()` is intended to fully replace `get_connection()` in the adapter extension contract?",
+    "Is the missing `stacklevel` a user-facing regression in this codebase, or just an improvement opportunity?"
+   ],
+   "markdown": "## PRGuard AI Review\n\n**Confidence:** High (4 rule-based, 4 LLM-reasoned, 4 verified by tool)\n\n### Findings\n- `LOW` `src/requests/adapters.py:12`: Module is missing a module-level docstring. (2 agents/findings corroborated this.)\n  - Evidence: import warnings\n  - Confidence basis: rule_based\n- `LOW` `src/requests/adapters.py:378`: Docstring summary runs directly into the detailed description without a blank line, which makes the new API docs harder to scan. (2 agents/findings corroborated this.)\n  - Evidence: &quot;&quot;&quot;Returns a urllib3 connection for the given request and TLS settings.\n        This should not be called from user code...&quot;&quot;&quot;\n  - Confidence basis: llm_reasoning+rule_based\n- `LOW` `src/requests/adapters.py:417`: The deprecation notice is embedded in the method docstring as an all-caps prefix, which is visually inconsistent with the surrounding documentation style.\n  - Evidence: &quot;&quot;&quot;DEPRECATED: Users should move to `get_connection_with_tls_context`\n  - Confidence basis: llm_reasoning\n- `LOW` `src/requests/adapters.py:428`: The deprecation warning lacks a stacklevel, so the warning will point to requests internals instead of the caller, making it harder to locate subclasses that need migration.\n  - Evidence: warnings.warn(\n            (\n                &quot;`get_connection` has been deprecated...&quot;,\n            ),\n            DeprecationWarning,\n        )\n  - Confidence basis: llm_reasoning\n- `HIGH` `src/requests/adapters.py:555`: Changing send() to call get_connection_with_tls_context() bypasses any existing subclasses that only override get_connection(). Those adapters will silently stop using their custom connection selection logic, which can change proxy/TLS behavior or break requests entirely. (2 agents/findings corroborated this.)\n  - Evidence: conn = self.get_connection_with_tls_context(\n                request, verify, proxies=proxies, cert=cert\n            )\n  - Confidence basis: llm_reasoning+rule_based\n\n### Disagreement Summary\n_No major disagreements detected between agents._",
+   "duration_seconds": 10.13
+  },
+  "error": null,
+  "created_at": 1796202920.7469041,
+  "prerun_at": "2026-12-02"
+ },
+ {
+  "id": "35e92ab95af74b49836460565040437a",
+  "status": "done",
+  "source": "url",
+  "label": "python/cpython#152523",
+  "stages": {
+   "fetch": {
+    "status": "done"
+   },
+   "security": {
+    "status": "done",
+    "issues": 8,
+    "seconds": 4.69,
+    "llm_skipped": false
+   },
+   "logic": {
+    "status": "done",
+    "issues": 1,
+    "seconds": 13.01,
+    "llm_skipped": false
+   },
+   "style": {
+    "status": "done",
+    "issues": 6,
+    "seconds": 1.83,
+    "llm_skipped": false
+   },
+   "coordinator": {
+    "status": "done",
+    "notes": 6
+   },
+   "arbitrator": {
+    "status": "done",
+    "issues": 15
+   }
+  },
+  "pr": {
+   "title": "[3.15] gh-150743: Limit trailer lines and interim responses read by http.client (GH-150741)",
+   "url": "https://github.com/python/cpython/pull/152523",
+   "author": "miss-islington",
+   "state": "merged",
+   "additions": 123,
+   "deletions": 1,
+   "changed_files": 4,
+   "base": "3.15",
+   "head": "backport-41cc78a-3.15"
+  },
+  "result": {
+   "pr_id": "python/cpython#152523:35e92ab9",
+   "model": "gpt-5.4-mini",
+   "files_changed": [
+    "Doc/library/http.client.rst",
+    "Lib/http/client.py",
+    "Lib/test/test_httplib.py",
+    "Misc/NEWS.d/next/Security/2026-05-30-00-00-00.gh-issue-150743.httpdos.rst"
+   ],
+   "overall_confidence": 0.3,
+   "tier": "low",
+   "tier_breakdown": {
+    "total": 15,
+    "rule_based": 14,
+    "semgrep": 0,
+    "llm_reasoning": 1,
+    "inferred": 0,
+    "verified": 14
+   },
+   "stats": {
+    "high": 1,
+    "medium": 1,
+    "low": 13
+   },
+   "issues": [
+    {
+     "line": 347,
+     "severity": "high",
+     "message": "The interim-response limit is off by one: a server that sends exactly 100 `100 Continue` responses followed by a final response will still hit the `else` branch and raise, even though the new limit is meant to allow up to 100 interim responses.",
+     "evidence": "for _ in range(_MAXINTERIMRESPONSES):\n    version, status, reason = self._read_status()\n    if status != CONTINUE:\n        break\nelse:\n    raise HTTPException(...)",
+     "confidence_source": "llm_reasoning",
+     "file_path": "Lib/http/client.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "logic"
+    },
+    {
+     "line": 2,
+     "severity": "medium",
+     "message": "HTTP request without explicit timeout \u2014 potential DoS via slow response.",
+     "evidence": "it will read to :attr:`~http.client.HTTPConnection.max_response_headers`",
+     "confidence_source": "rule_based",
+     "file_path": "Misc/NEWS.d/next/Security/2026-05-30-00-00-00.gh-issue-150743.httpdos.rst",
+     "verified": true,
+     "rule_id": null,
+     "agent": "security"
+    },
+    {
+     "line": 119,
+     "severity": "low",
+     "message": "Unused variable '_MAXINTERIMRESPONSES'.",
+     "evidence": "_MAXINTERIMRESPONSES = 100",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/http/client.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 343,
+     "severity": "low",
+     "message": "Unbounded file/stream read \u2014 potential memory amplification if input is large.",
+     "evidence": "        # Trailers of a chunked response are read by read() long after",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/http/client.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "security"
+    },
+    {
+     "line": 583,
+     "severity": "low",
+     "message": "Unused variable 'trailers_read'.",
+     "evidence": "        trailers_read = 0",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/http/client.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 481,
+     "severity": "low",
+     "message": "Function is missing a docstring.",
+     "evidence": "    def test_max_connection_trailers(self):",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/test/test_httplib.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 483,
+     "severity": "low",
+     "message": "Unbounded file/stream read \u2014 potential memory amplification if input is large.",
+     "evidence": "        # response, which are read and discarded by read().",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/test/test_httplib.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "security"
+    },
+    {
+     "line": 499,
+     "severity": "low",
+     "message": "Unbounded file/stream read \u2014 potential memory amplification if input is large.",
+     "evidence": "                response.read()",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/test/test_httplib.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "security"
+    },
+    {
+     "line": 508,
+     "severity": "low",
+     "message": "Unbounded file/stream read \u2014 potential memory amplification if input is large.",
+     "evidence": "            self.assertEqual(response.read(), chunked_expected)",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/test/test_httplib.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "security"
+    },
+    {
+     "line": 1410,
+     "severity": "low",
+     "message": "Function is missing a docstring.",
+     "evidence": "    def test_too_many_interim_responses(self):",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/test/test_httplib.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 1423,
+     "severity": "low",
+     "message": "Function is missing a docstring.",
+     "evidence": "    def test_multiple_interim_responses(self):",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/test/test_httplib.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 1436,
+     "severity": "low",
+     "message": "Unbounded file/stream read \u2014 potential memory amplification if input is large.",
+     "evidence": "        self.assertEqual(resp.read(), b'hello')",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/test/test_httplib.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "security"
+    },
+    {
+     "line": 1510,
+     "severity": "low",
+     "message": "Function is missing a docstring.",
+     "evidence": "    def test_chunked_too_many_trailers(self):",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/test/test_httplib.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 1515,
+     "severity": "low",
+     "message": "Unbounded file/stream read \u2014 potential memory amplification if input is large.",
+     "evidence": "        # An unbounded read() reaches the trailers via the final 0 chunk.",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/test/test_httplib.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "security"
+    },
+    {
+     "line": 1524,
+     "severity": "low",
+     "message": "Unbounded file/stream read \u2014 potential memory amplification if input is large.",
+     "evidence": "            resp.read()",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/test/test_httplib.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "security"
+    }
+   ],
+   "agents": [
+    {
+     "agent": "security",
+     "confidence": 0.812,
+     "issues": 8,
+     "seconds": 4.69,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "security: plan tool=dependency_scan because Dynamic need: dependency_scan",
+      "security: reflect tool=dependency_scan status=ok",
+      "security: plan tool=cve_lookup because Dynamic need: cve_lookup",
+      "security: reflect tool=cve_lookup status=ok",
+      "security: synthesized LLM findings after dependency and history checks",
+      "security: verifying suspicious finding with tool=read_file",
+      "security: synthesized LLM findings after dependency and history checks",
+      "security: synthesized LLM findings after dependency and history checks"
+     ]
+    },
+    {
+     "agent": "logic",
+     "confidence": 0.79,
+     "issues": 1,
+     "seconds": 13.01,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "logic: plan tool=get_type_info because Dynamic need: get_type_info",
+      "logic: reflect tool=get_type_info status=error",
+      "logic: plan tool=run_test because Dynamic need: run_test",
+      "logic: reflect tool=run_test status=ok",
+      "logic: plan tool=symbolic_execute because Dynamic need: symbolic_execute",
+      "logic: reflect tool=symbolic_execute status=error",
+      "logic: synthesized LLM findings after AST and test/tool inspection",
+      "logic: synthesized LLM findings after AST and test/tool inspection"
+     ]
+    },
+    {
+     "agent": "style",
+     "confidence": 0.795,
+     "issues": 6,
+     "seconds": 1.83,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "style: plan tool=check_formatting because Dynamic need: check_formatting",
+      "style: reflect tool=check_formatting status=error",
+      "style: plan tool=read_file because Dynamic need: read_file",
+      "style: reflect tool=read_file status=error",
+      "style: flagged potential prompt injection for manual review",
+      "style: synthesized LLM findings after grounding with repo examples",
+      "style: flagged potential prompt injection for manual review",
+      "style: synthesized LLM findings after grounding with repo examples"
+     ]
+    }
+   ],
+   "disagreements": [],
+   "coordinator_notes": [
+    "Logic agent: the off-by-one claim assumes the loop must accept 100 interim responses plus a final status, but the code/limit evidence doesn't show whether the intended cap is inclusive or exclusive; please cite the specification or existing behavior that defines the threshold.",
+    "Security agent: the unbounded read warnings are too broad here; the cited `read()` calls are in test code and a parser path for trailers, so you need to distinguish realistic attacker-controlled reads from normal test fixtures and explain the actual memory risk.",
+    "Style agent: the unused-variable findings look mechanical and low-value without context; confirm whether `_MAXINTERIMRESPONSES` or `trailers_read` are placeholders for upcoming logic before flagging them as cleanup issues.",
+    "Logic agent: what exact behavior should happen after 100 interim responses\u2014accept the 100th and continue, or reject once the cap is reached?",
+    "Security agent: which of the flagged `read()` sites are actually exposed to attacker-controlled input, and what is the concrete upper bound on memory use in each path?",
+    "Style agent: are `_MAXINTERIMRESPONSES` and `trailers_read` truly dead code, or are they scaffolding for logic added later in the same patch?"
+   ],
+   "markdown": "## PRGuard AI Review\n\n**Confidence:** Low (14 rule-based, 1 LLM-reasoned, 14 verified by tool)\n\n### Findings\n- `LOW` `Lib/http/client.py:119`: Unused variable '_MAXINTERIMRESPONSES'.\n  - Evidence: _MAXINTERIMRESPONSES = 100\n  - Confidence basis: rule_based\n- `LOW` `Lib/http/client.py:343`: Unbounded file/stream read \u2014 potential memory amplification if input is large.\n  - Evidence:         # Trailers of a chunked response are read by read() long after\n  - Confidence basis: rule_based\n- `HIGH` `Lib/http/client.py:347`: The interim-response limit is off by one: a server that sends exactly 100 `100 Continue` responses followed by a final response will still hit the `else` branch and raise, even though the new limit is meant to allow up to 100 interim responses.\n  - Evidence: for _ in range(_MAXINTERIMRESPONSES):\n    version, status, reason = self._read_status()\n    if status != CONTINUE:\n        break\nelse:\n    raise HTTPException(...)\n  - Confidence basis: llm_reasoning\n- `LOW` `Lib/http/client.py:583`: Unused variable 'trailers_read'.\n  - Evidence:         trailers_read = 0\n  - Confidence basis: rule_based\n- `LOW` `Lib/test/test_httplib.py:481`: Function is missing a docstring.\n  - Evidence:     def test_max_connection_trailers(self):\n  - Confidence basis: rule_based\n- `LOW` `Lib/test/test_httplib.py:483`: Unbounded file/stream read \u2014 potential memory amplification if input is large.\n  - Evidence:         # response, which are read and discarded by read().\n  - Confidence basis: rule_based\n- `LOW` `Lib/test/test_httplib.py:499`: Unbounded file/stream read \u2014 potential memory amplification if input is large.\n  - Evidence:                 response.read()\n  - Confidence basis: rule_based\n- `LOW` `Lib/test/test_httplib.py:508`: Unbounded file/stream read \u2014 potential memory amplification if input is large.\n  - Evidence:             self.assertEqual(response.read(), chunked_expected)\n  - Confidence basis: rule_based\n- `LOW` `Lib/test/test_httplib.py:1410`: Function is missing a docstring.\n  - Evidence:     def test_too_many_interim_responses(self):\n  - Confidence basis: rule_based\n- `LOW` `Lib/test/test_httplib.py:1423`: Function is missing a docstring.\n  - Evidence:     def test_multiple_interim_responses(self):\n  - Confidence basis: rule_based\n- `LOW` `Lib/test/test_httplib.py:1436`: Unbounded file/stream read \u2014 potential memory amplification if input is large.\n  - Evidence:         self.assertEqual(resp.read(), b'hello')\n  - Confidence basis: rule_based\n- `LOW` `Lib/test/test_httplib.py:1510`: Function is missing a docstring.\n  - Evidence:     def test_chunked_too_many_trailers(self):\n  - Confidence basis: rule_based\n- `LOW` `Lib/test/test_httplib.py:1515`: Unbounded file/stream read \u2014 potential memory amplification if input is large.\n  - Evidence:         # An unbounded read() reaches the trailers via the final 0 chunk.\n  - Confidence basis: rule_based\n- `LOW` `Lib/test/test_httplib.py:1524`: Unbounded file/stream read \u2014 potential memory amplification if input is large.\n  - Evidence:             resp.read()\n  - Confidence basis: rule_based\n- `MEDIUM` `Misc/NEWS.d/next/Security/2026-05-30-00-00-00.gh-issue-150743.httpdos.rst:2`: HTTP request without explicit timeout \u2014 potential DoS via slow response.\n  - Evidence: it will read to :attr:`~http.client.HTTPConnection.max_response_headers`\n  - Confidence basis: rule_based\n\n### Disagreement Summary\n_No major disagreements detected between agents._",
+   "duration_seconds": 16.96
+  },
+  "error": null,
+  "created_at": 1796202932.420691,
+  "prerun_at": "2026-12-02"
+ },
+ {
+  "id": "124caea6ff39413d8d4b1bd12c3d0473",
+  "status": "done",
+  "source": "url",
+  "label": "python/cpython#120000",
+  "stages": {
+   "fetch": {
+    "status": "done"
+   },
+   "security": {
+    "status": "done",
+    "issues": 0,
+    "seconds": 1.24,
+    "llm_skipped": false
+   },
+   "logic": {
+    "status": "done",
+    "issues": 1,
+    "seconds": 11.68,
+    "llm_skipped": false
+   },
+   "style": {
+    "status": "done",
+    "issues": 0,
+    "seconds": 1.65,
+    "llm_skipped": false
+   },
+   "coordinator": {
+    "status": "done",
+    "notes": 3
+   },
+   "arbitrator": {
+    "status": "done",
+    "issues": 1
+   }
+  },
+  "pr": {
+   "title": "gh-119999: Fix potential race condition in `_Py_ExplicitMergeRefcount`",
+   "url": "https://github.com/python/cpython/pull/120000",
+   "author": "colesbury",
+   "state": "merged",
+   "additions": 11,
+   "deletions": 8,
+   "changed_files": 1,
+   "base": "main",
+   "head": "gh-119999-explicit-merge-refcount"
+  },
+  "result": {
+   "pr_id": "python/cpython#120000:124caea6",
+   "model": "gpt-5.4-mini",
+   "files_changed": [
+    "Objects/object.c"
+   ],
+   "overall_confidence": 0.3,
+   "tier": "low",
+   "tier_breakdown": {
+    "total": 1,
+    "rule_based": 0,
+    "semgrep": 0,
+    "llm_reasoning": 1,
+    "inferred": 0,
+    "verified": 0
+   },
+   "stats": {
+    "high": 1,
+    "medium": 0,
+    "low": 0
+   },
+   "issues": [
+    {
+     "line": 411,
+     "severity": "high",
+     "message": "Clearing `ob_ref_local` and `ob_tid` before the CAS on `ob_ref_shared` creates a transient state where the object appears to have no local owner/refcount even though the merged shared count has not been published yet. Any concurrent code that observes this window can make incorrect lifetime decisions.",
+     "evidence": "Py_ssize_t local = (Py_ssize_t)op->ob_ref_local;\n_Py_atomic_store_uint32_relaxed(&op->ob_ref_local, 0);\n_Py_atomic_store_uintptr_relaxed(&op->ob_tid, 0);\n...\n} while (!_Py_atomic_compare_exchange_ssize(&op->ob_ref_shared,",
+     "confidence_source": "llm_reasoning",
+     "file_path": "Objects/object.c",
+     "verified": false,
+     "rule_id": null,
+     "agent": "logic"
+    }
+   ],
+   "agents": [
+    {
+     "agent": "security",
+     "confidence": 0.55,
+     "issues": 0,
+     "seconds": 1.24,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "security: plan tool=dependency_scan because Dynamic need: dependency_scan",
+      "security: reflect tool=dependency_scan status=ok",
+      "security: plan tool=cve_lookup because Dynamic need: cve_lookup",
+      "security: reflect tool=cve_lookup status=ok",
+      "security: flagged potential prompt injection for manual review",
+      "security: synthesized LLM findings after dependency and history checks",
+      "security: flagged potential prompt injection for manual review",
+      "security: synthesized LLM findings after dependency and history checks"
+     ]
+    },
+    {
+     "agent": "logic",
+     "confidence": 0.79,
+     "issues": 1,
+     "seconds": 11.68,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "logic: observe diff and determine tool needs",
+      "logic: plan tool=get_type_info because Dynamic need: get_type_info",
+      "logic: reflect tool=get_type_info status=error",
+      "logic: synthesized LLM findings after AST and test/tool inspection",
+      "logic: synthesized LLM findings after AST and test/tool inspection"
+     ]
+    },
+    {
+     "agent": "style",
+     "confidence": 0.5,
+     "issues": 0,
+     "seconds": 1.65,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "style: observe diff and determine tool needs",
+      "style: plan tool=read_file because Dynamic need: read_file",
+      "style: reflect tool=read_file status=error",
+      "style: flagged potential prompt injection for manual review",
+      "style: synthesized LLM findings after grounding with repo examples",
+      "style: flagged potential prompt injection for manual review",
+      "style: synthesized LLM findings after grounding with repo examples"
+     ]
+    }
+   ],
+   "disagreements": [],
+   "coordinator_notes": [
+    "logic: The transient-state concern is plausible, but the finding does not show any reader can observe `ob_ref_local == 0` / `ob_tid == 0` before the shared-count CAS succeeds, nor that such a read is used for lifetime decisions. The evidence needs a concrete happens-before or concurrent read path to justify high severity.",
+    "Does any concurrent code read `ob_ref_local` or `ob_tid` before `ob_ref_shared` is successfully updated, and if so, what prevents it from misclassifying the object\u2019s ownership state?",
+    "Can you point to the exact memory-ordering guarantees around the CAS loop that make this intermediate state invisible or unsafe to observers?"
+   ],
+   "markdown": "## PRGuard AI Review\n\n**Confidence:** Low (0 rule-based, 1 LLM-reasoned, 0 verified by tool)\n\n### Findings\n- `HIGH` `Objects/object.c:411`: Clearing `ob_ref_local` and `ob_tid` before the CAS on `ob_ref_shared` creates a transient state where the object appears to have no local owner/refcount even though the merged shared count has not been published yet. Any concurrent code that observes this window can make incorrect lifetime decisions.\n  - Evidence: Py_ssize_t local = (Py_ssize_t)op-&gt;ob_ref_local;\n_Py_atomic_store_uint32_relaxed(&amp;op-&gt;ob_ref_local, 0);\n_Py_atomic_store_uintptr_relaxed(&amp;op-&gt;ob_tid, 0);\n...\n} while (!_Py_atomic_compare_exchange_ssize(&amp;op-&gt;ob_ref_shared,\n  - Confidence basis: llm_reasoning\n\n### Disagreement Summary\n_No major disagreements detected between agents._",
+   "duration_seconds": 13.96
+  },
+  "error": null,
+  "created_at": 1796202950.613874,
+  "prerun_at": "2026-12-02"
+ },
+ {
+  "id": "8ede6520bfcb48d4b3c27c3b86b71b3c",
+  "status": "done",
+  "source": "url",
+  "label": "python/cpython#112714",
+  "stages": {
+   "fetch": {
+    "status": "done"
+   },
+   "security": {
+    "status": "done",
+    "issues": 0,
+    "seconds": 2.28,
+    "llm_skipped": false
+   },
+   "logic": {
+    "status": "done",
+    "issues": 1,
+    "seconds": 5.94,
+    "llm_skipped": false
+   },
+   "style": {
+    "status": "done",
+    "issues": 2,
+    "seconds": 3.14,
+    "llm_skipped": false
+   },
+   "coordinator": {
+    "status": "done",
+    "notes": 5
+   },
+   "arbitrator": {
+    "status": "done",
+    "issues": 3
+   }
+  },
+  "pr": {
+   "title": "gh-112713 : Add support for 'partitioned' attribute in http.cookies",
+   "url": "https://github.com/python/cpython/pull/112714",
+   "author": "giles-v",
+   "state": "merged",
+   "additions": 28,
+   "deletions": 1,
+   "changed_files": 4,
+   "base": "main",
+   "head": "add-cookies-partitioned-support"
+  },
+  "result": {
+   "pr_id": "python/cpython#112714:8ede6520",
+   "model": "gpt-5.4-mini",
+   "files_changed": [
+    "Doc/library/http.cookies.rst",
+    "Lib/http/cookies.py",
+    "Lib/test/test_http_cookies.py",
+    "Misc/NEWS.d/next/Core_and_Builtins/2023-12-04-15-53-25.gh-issue-112713.Zrhv77.rst"
+   ],
+   "overall_confidence": 0.6,
+   "tier": "medium",
+   "tier_breakdown": {
+    "total": 3,
+    "rule_based": 2,
+    "semgrep": 0,
+    "llm_reasoning": 1,
+    "inferred": 0,
+    "verified": 2
+   },
+   "stats": {
+    "high": 0,
+    "medium": 1,
+    "low": 2
+   },
+   "issues": [
+    {
+     "line": 267,
+     "severity": "medium",
+     "message": "Partitioned cookies can now be emitted without Secure, even though the documentation says user agents only accept them when Secure is also set. The API does not enforce or auto-add this requirement, so callers can generate invalid cookies silently.",
+     "evidence": "_flags = {'secure', 'httponly', 'partitioned'}",
+     "confidence_source": "llm_reasoning",
+     "file_path": "Lib/http/cookies.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "logic"
+    },
+    {
+     "line": 272,
+     "severity": "low",
+     "message": "Unused variable '_flags'.",
+     "evidence": "    _flags = {'secure', 'httponly', 'partitioned'}",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/http/cookies.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 208,
+     "severity": "low",
+     "message": "Function is missing a docstring.",
+     "evidence": "    def test_set_secure_httponly_partitioned_attrs(self):",
+     "confidence_source": "rule_based",
+     "file_path": "Lib/test/test_http_cookies.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "style"
+    }
+   ],
+   "agents": [
+    {
+     "agent": "security",
+     "confidence": 0.55,
+     "issues": 0,
+     "seconds": 2.28,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "security: plan tool=secret_scan because Dynamic need: secret_scan",
+      "security: reflect tool=secret_scan status=ok",
+      "security: plan tool=search_codebase because Dynamic need: search_codebase",
+      "security: reflect tool=search_codebase status=ok",
+      "security: flagged potential prompt injection for manual review",
+      "security: synthesized LLM findings after dependency and history checks",
+      "security: flagged potential prompt injection for manual review",
+      "security: synthesized LLM findings after dependency and history checks"
+     ]
+    },
+    {
+     "agent": "logic",
+     "confidence": 0.7,
+     "issues": 1,
+     "seconds": 5.94,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "logic: plan tool=get_type_info because Dynamic need: get_type_info",
+      "logic: reflect tool=get_type_info status=error",
+      "logic: plan tool=run_test because Dynamic need: run_test",
+      "logic: reflect tool=run_test status=ok",
+      "logic: plan tool=symbolic_execute because Dynamic need: symbolic_execute",
+      "logic: reflect tool=symbolic_execute status=error",
+      "logic: synthesized LLM findings after AST and test/tool inspection",
+      "logic: synthesized LLM findings after AST and test/tool inspection"
+     ]
+    },
+    {
+     "agent": "style",
+     "confidence": 0.765,
+     "issues": 2,
+     "seconds": 3.14,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "style: plan tool=check_formatting because Dynamic need: check_formatting",
+      "style: reflect tool=check_formatting status=error",
+      "style: plan tool=read_file because Dynamic need: read_file",
+      "style: reflect tool=read_file status=error",
+      "style: flagged potential prompt injection for manual review",
+      "style: synthesized LLM findings after grounding with repo examples",
+      "style: flagged potential prompt injection for manual review",
+      "style: synthesized LLM findings after grounding with repo examples"
+     ]
+    }
+   ],
+   "disagreements": [],
+   "coordinator_notes": [
+    "Logic: The claim about emitting Partitioned cookies without Secure is not evidenced by the diff beyond the flag set; please verify whether Secure is auto-added elsewhere or whether serialization already rejects invalid combinations.",
+    "Style: The unused `_flags` finding appears likely to be dead code in a test helper context, but it does not appear to impact correctness; this is low-priority noise unless it blocks cleanup policy.",
+    "Logic: Can you point to the exact code path showing that a cookie with `partitioned` but without `secure` will be serialized and accepted as-is?",
+    "Logic: Is there documentation or a test proving that the API is expected to enforce the Secure requirement, or is this merely a browser-compatibility concern?",
+    "Style: Should the `_flags` variable be removed in this patch, or is it intentionally reserved for future assertions?"
+   ],
+   "markdown": "## PRGuard AI Review\n\n**Confidence:** Medium (2 rule-based, 1 LLM-reasoned, 2 verified by tool)\n\n### Findings\n- `MEDIUM` `Lib/http/cookies.py:267`: Partitioned cookies can now be emitted without Secure, even though the documentation says user agents only accept them when Secure is also set. The API does not enforce or auto-add this requirement, so callers can generate invalid cookies silently.\n  - Evidence: _flags = {&#x27;secure&#x27;, &#x27;httponly&#x27;, &#x27;partitioned&#x27;}\n  - Confidence basis: llm_reasoning\n- `LOW` `Lib/http/cookies.py:272`: Unused variable '_flags'.\n  - Evidence:     _flags = {'secure', 'httponly', 'partitioned'}\n  - Confidence basis: rule_based\n- `LOW` `Lib/test/test_http_cookies.py:208`: Function is missing a docstring.\n  - Evidence:     def test_set_secure_httponly_partitioned_attrs(self):\n  - Confidence basis: rule_based\n\n### Disagreement Summary\n_No major disagreements detected between agents._",
+   "duration_seconds": 8.63
+  },
+  "error": null,
+  "created_at": 1796202965.844775,
+  "prerun_at": "2026-12-02"
+ },
+ {
+  "id": "5cdc2aee978c42978185f34ff9b49554",
+  "status": "done",
+  "source": "url",
+  "label": "django/django#17000",
+  "stages": {
+   "fetch": {
+    "status": "done"
+   },
+   "security": {
+    "status": "done",
+    "issues": 0,
+    "seconds": 1.4,
+    "llm_skipped": false
+   },
+   "logic": {
+    "status": "done",
+    "issues": 0,
+    "seconds": 1.24,
+    "llm_skipped": false
+   },
+   "style": {
+    "status": "done",
+    "issues": 0,
+    "seconds": 1.15,
+    "llm_skipped": false
+   },
+   "coordinator": {
+    "status": "done",
+    "notes": 6
+   },
+   "arbitrator": {
+    "status": "done",
+    "issues": 0
+   }
+  },
+  "pr": {
+   "title": "Refs #34391 -- Updated asgiref dependency for 5.0 release series.",
+   "url": "https://github.com/django/django/pull/17000",
+   "author": "felixxm",
+   "state": "merged",
+   "additions": 6,
+   "deletions": 3,
+   "changed_files": 4,
+   "base": "main",
+   "head": "asgiref"
+  },
+  "result": {
+   "pr_id": "django/django#17000:5cdc2aee",
+   "model": "gpt-5.4-mini",
+   "files_changed": [
+    "docs/internals/contributing/writing-code/unit-tests.txt",
+    "docs/releases/5.0.txt",
+    "setup.cfg",
+    "tests/requirements/py3.txt"
+   ],
+   "overall_confidence": 0.9,
+   "tier": "high",
+   "tier_breakdown": {
+    "total": 0,
+    "rule_based": 0,
+    "semgrep": 0,
+    "llm_reasoning": 0,
+    "inferred": 0,
+    "verified": 0
+   },
+   "stats": {
+    "high": 0,
+    "medium": 0,
+    "low": 0
+   },
+   "issues": [],
+   "agents": [
+    {
+     "agent": "security",
+     "confidence": 0.55,
+     "issues": 0,
+     "seconds": 1.4,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "security: observe diff and determine tool needs",
+      "security: plan tool=dependency_scan because Dynamic need: dependency_scan",
+      "security: reflect tool=dependency_scan status=ok",
+      "security: plan tool=cve_lookup because Dynamic need: cve_lookup",
+      "security: reflect tool=cve_lookup status=ok",
+      "security: synthesized LLM findings after dependency and history checks",
+      "security: synthesized LLM findings after dependency and history checks"
+     ]
+    },
+    {
+     "agent": "logic",
+     "confidence": 0.45,
+     "issues": 0,
+     "seconds": 1.24,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "logic: observe diff and determine tool needs",
+      "logic: plan tool=get_type_info because Dynamic need: get_type_info",
+      "logic: reflect tool=get_type_info status=error",
+      "logic: flagged potential prompt injection for manual review",
+      "logic: synthesized LLM findings after AST and test/tool inspection",
+      "logic: flagged potential prompt injection for manual review",
+      "logic: synthesized LLM findings after AST and test/tool inspection"
+     ]
+    },
+    {
+     "agent": "style",
+     "confidence": 0.5,
+     "issues": 0,
+     "seconds": 1.15,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "style: observe diff and determine tool needs",
+      "style: plan tool=read_file because Dynamic need: read_file",
+      "style: reflect tool=read_file status=error",
+      "style: flagged potential prompt injection for manual review",
+      "style: synthesized LLM findings after grounding with repo examples",
+      "style: flagged potential prompt injection for manual review",
+      "style: synthesized LLM findings after grounding with repo examples"
+     ]
+    }
+   ],
+   "disagreements": [],
+   "coordinator_notes": [
+    "style: No findings were reported, so this agent did not identify any style issues or provide evidence for a pass.",
+    "logic: No findings were reported, leaving the logic review unsupported; please justify whether the code is actually free of defects.",
+    "security: No findings were reported, so the security review lacks any stated threat model or verification of safety.",
+    "style: What specific code paths or conventions did you inspect before concluding there were no style concerns?",
+    "logic: Which invariants or edge cases did you validate to support the absence of logic bugs?",
+    "security: What attack surfaces or input-handling paths were reviewed to confirm there are no security issues?"
+   ],
+   "markdown": "## PRGuard AI Review\n\n**Confidence:** High (0 rule-based, 0 LLM-reasoned, 0 verified by tool)\n\n### Findings\n_No issues detected._\n\n### Disagreement Summary\n_No major disagreements detected between agents._",
+   "duration_seconds": 3.67
+  },
+  "error": null,
+  "created_at": 1796202975.6954849,
+  "prerun_at": "2026-12-02"
+ },
+ {
+  "id": "be8123c4b6da4958b82fce2b3da67f11",
+  "status": "done",
+  "source": "diff",
+  "label": "Sample diff with bugs",
+  "stages": {
+   "fetch": {
+    "status": "skipped"
+   },
+   "security": {
+    "status": "done",
+    "issues": 7,
+    "seconds": 4.01,
+    "llm_skipped": false
+   },
+   "logic": {
+    "status": "done",
+    "issues": 3,
+    "seconds": 4.13,
+    "llm_skipped": false
+   },
+   "style": {
+    "status": "done",
+    "issues": 6,
+    "seconds": 5.01,
+    "llm_skipped": false
+   },
+   "coordinator": {
+    "status": "done",
+    "notes": 6
+   },
+   "arbitrator": {
+    "status": "done",
+    "issues": 10
+   }
+  },
+  "pr": null,
+  "result": {
+   "pr_id": "pasted/diff#819254d98f9d:be8123c4",
+   "model": "gpt-5.4-mini",
+   "files_changed": [
+    "app/users.py"
+   ],
+   "overall_confidence": 0.9,
+   "tier": "high",
+   "tier_breakdown": {
+    "total": 16,
+    "rule_based": 10,
+    "semgrep": 0,
+    "llm_reasoning": 6,
+    "inferred": 0,
+    "verified": 7
+   },
+   "stats": {
+    "high": 5,
+    "medium": 1,
+    "low": 4
+   },
+   "issues": [
+    {
+     "line": 4,
+     "severity": "high",
+     "message": "Hardcoded API key is embedded in source code, which can lead to secret exposure and unauthorized access if committed or shared (3 agents/findings corroborated this.)",
+     "evidence": "API_KEY = \"sk_live_51HxYzAbCdEf0123456789\"",
+     "confidence_source": "rule_based",
+     "file_path": "app/users.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "multiple"
+    },
+    {
+     "line": 7,
+     "severity": "high",
+     "message": "Concatenating user_id into the SQL query breaks parameterization and can enable SQL injection; non-string ids may also raise a TypeError. (2 agents/findings corroborated this.)",
+     "evidence": "query = \"SELECT * FROM users WHERE id = \" + user_id",
+     "confidence_source": "llm_reasoning+rule_based",
+     "file_path": "app/users.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "multiple"
+    },
+    {
+     "line": 8,
+     "severity": "high",
+     "message": "SQL injection risk from concatenating untrusted user_id directly into the query string",
+     "evidence": "query = \"SELECT * FROM users WHERE id = \" + user_id",
+     "confidence_source": "rule_based",
+     "file_path": "app/users.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "security"
+    },
+    {
+     "line": 11,
+     "severity": "high",
+     "message": "Command injection via shell=True with interpolated input. (3 agents/findings corroborated this.)",
+     "evidence": "    return subprocess.check_output(\"ping -c 1 \" + host, shell=True)",
+     "confidence_source": "llm_reasoning+rule_based",
+     "file_path": "app/users.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "multiple"
+    },
+    {
+     "line": 12,
+     "severity": "high",
+     "message": "Command injection via shell invocation with untrusted host input and shell=True",
+     "evidence": "subprocess.check_output(\"ping -c 1 \" + host, shell=True)",
+     "confidence_source": "rule_based",
+     "file_path": "app/users.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "security"
+    },
+    {
+     "line": 14,
+     "severity": "medium",
+     "message": "average() divides by len(xs) without checking for an empty sequence, which will raise ZeroDivisionError.",
+     "evidence": "return sum(xs) / len(xs)",
+     "confidence_source": "llm_reasoning",
+     "file_path": "app/users.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "logic"
+    },
+    {
+     "line": 2,
+     "severity": "low",
+     "message": "Module is missing a module-level docstring.",
+     "evidence": "import subprocess",
+     "confidence_source": "rule_based",
+     "file_path": "app/users.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 10,
+     "severity": "low",
+     "message": "Function is missing a docstring.",
+     "evidence": "def ping(host):",
+     "confidence_source": "rule_based",
+     "file_path": "app/users.py",
+     "verified": true,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 13,
+     "severity": "low",
+     "message": "Missing a second blank line between top-level function definitions; this breaks the file's spacing consistency. (2 agents/findings corroborated this.)",
+     "evidence": "def ping(host):\n    return subprocess.check_output(\"ping -c 1 \" + host, shell=True)\n\n\ndef average(xs):",
+     "confidence_source": "llm_reasoning+rule_based",
+     "file_path": "app/users.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "style"
+    },
+    {
+     "line": 15,
+     "severity": "low",
+     "message": "Division by zero can raise an exception when xs is empty, creating a potential denial of service if user-controlled input reaches this function",
+     "evidence": "return sum(xs) / len(xs)",
+     "confidence_source": "llm_reasoning",
+     "file_path": "app/users.py",
+     "verified": false,
+     "rule_id": null,
+     "agent": "security"
+    }
+   ],
+   "agents": [
+    {
+     "agent": "security",
+     "confidence": 0.946,
+     "issues": 7,
+     "seconds": 4.01,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "security: plan tool=dependency_scan because Dynamic need: dependency_scan",
+      "security: reflect tool=dependency_scan status=ok",
+      "security: plan tool=secret_scan because Dynamic need: secret_scan",
+      "security: reflect tool=secret_scan status=ok",
+      "security: plan tool=search_codebase because Dynamic need: search_codebase",
+      "security: reflect tool=search_codebase status=ok",
+      "security: synthesized LLM findings after dependency and history checks",
+      "security: synthesized LLM findings after dependency and history checks"
+     ]
+    },
+    {
+     "agent": "logic",
+     "confidence": 0.82,
+     "issues": 3,
+     "seconds": 4.13,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "logic: plan tool=get_type_info because Dynamic need: get_type_info",
+      "logic: reflect tool=get_type_info status=error",
+      "logic: plan tool=run_test because Dynamic need: run_test",
+      "logic: reflect tool=run_test status=ok",
+      "logic: plan tool=symbolic_execute because Dynamic need: symbolic_execute",
+      "logic: reflect tool=symbolic_execute status=error",
+      "logic: synthesized LLM findings after AST and test/tool inspection",
+      "logic: synthesized LLM findings after AST and test/tool inspection"
+     ]
+    },
+    {
+     "agent": "style",
+     "confidence": 0.738,
+     "issues": 6,
+     "seconds": 5.01,
+     "llm_skipped": false,
+     "error": null,
+     "trace": [
+      "style: plan tool=run_linter because Dynamic need: run_linter",
+      "style: reflect tool=run_linter status=error",
+      "style: plan tool=check_formatting because Dynamic need: check_formatting",
+      "style: reflect tool=check_formatting status=error",
+      "style: plan tool=read_file because Dynamic need: read_file",
+      "style: reflect tool=read_file status=error",
+      "style: synthesized LLM findings after grounding with repo examples",
+      "style: synthesized LLM findings after grounding with repo examples"
+     ]
+    }
+   ],
+   "disagreements": [],
+   "coordinator_notes": [
+    "Security: The duplicate hardcoded-secret and SQLi entries on lines 4 and 8 look redundant; please justify why both verified and unverified findings are needed instead of deduplicating.",
+    "Security: The SQL injection finding assumes `user_id` is untrusted, but there\u2019s no evidence of its source or type; clarify whether this is user input or an internal identifier.",
+    "Logic: The ZeroDivisionError report for `average(xs)` is plausible, but there\u2019s no evidence that empty lists are valid input; please state the expected contract before marking it high confidence.",
+    "Is `user_id` sourced from external input anywhere in `app/users.py`, or is it guaranteed to be a validated integer/string?",
+    "Can you confirm whether the hardcoded `API_KEY` is a real secret or a placeholder/test value?",
+    "Should the duplicate security findings be merged, and if so which one should be kept as canonical?"
+   ],
+   "markdown": "## PRGuard AI Review\n\n**Confidence:** High (10 rule-based, 6 LLM-reasoned, 7 verified by tool)\n\n### Findings\n- `LOW` `app/users.py:2`: Module is missing a module-level docstring.\n  - Evidence: import subprocess\n  - Confidence basis: rule_based\n- `HIGH` `app/users.py:4`: Hardcoded API key is embedded in source code, which can lead to secret exposure and unauthorized access if committed or shared (3 agents/findings corroborated this.)\n  - Evidence: API_KEY = &quot;sk_live_51HxYzAbCdEf0123456789&quot;\n  - Confidence basis: rule_based\n- `HIGH` `app/users.py:7`: Concatenating user_id into the SQL query breaks parameterization and can enable SQL injection; non-string ids may also raise a TypeError. (2 agents/findings corroborated this.)\n  - Evidence: query = &quot;SELECT * FROM users WHERE id = &quot; + user_id\n  - Confidence basis: llm_reasoning+rule_based\n- `HIGH` `app/users.py:8`: SQL injection risk from concatenating untrusted user_id directly into the query string\n  - Evidence: query = &quot;SELECT * FROM users WHERE id = &quot; + user_id\n  - Confidence basis: rule_based\n- `LOW` `app/users.py:10`: Function is missing a docstring.\n  - Evidence: def ping(host):\n  - Confidence basis: rule_based\n- `HIGH` `app/users.py:11`: Command injection via shell=True with interpolated input. (3 agents/findings corroborated this.)\n  - Evidence:     return subprocess.check_output(\"ping -c 1 \" + host, shell=True)\n  - Confidence basis: llm_reasoning+rule_based\n- `HIGH` `app/users.py:12`: Command injection via shell invocation with untrusted host input and shell=True\n  - Evidence: subprocess.check_output(&quot;ping -c 1 &quot; + host, shell=True)\n  - Confidence basis: rule_based\n- `LOW` `app/users.py:13`: Missing a second blank line between top-level function definitions; this breaks the file&#x27;s spacing consistency. (2 agents/findings corroborated this.)\n  - Evidence: def ping(host):\n    return subprocess.check_output(&quot;ping -c 1 &quot; + host, shell=True)\n\n\ndef average(xs):\n  - Confidence basis: llm_reasoning+rule_based\n- `MEDIUM` `app/users.py:14`: average() divides by len(xs) without checking for an empty sequence, which will raise ZeroDivisionError.\n  - Evidence: return sum(xs) / len(xs)\n  - Confidence basis: llm_reasoning\n- `LOW` `app/users.py:15`: Division by zero can raise an exception when xs is empty, creating a potential denial of service if user-controlled input reaches this function\n  - Evidence: return sum(xs) / len(xs)\n  - Confidence basis: llm_reasoning\n\n### Disagreement Summary\n_No major disagreements detected between agents._",
+   "duration_seconds": 8.38
+  },
+  "error": null,
+  "created_at": 1796202980.522827,
+  "prerun_at": "2026-12-02"
+ }
+]

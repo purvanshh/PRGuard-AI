@@ -11,8 +11,8 @@ export default function SiteFooter() {
       lead={
         <div className="closing__cta close--type">
           <div className="section-head">
-            <h2 id="close-h">Try it on your last pull request</h2>
-            <p>Free, no account needed. Ten reviews an hour.</p>
+            <h2 id="close-h">See it review a pull request</h2>
+            <p>Open a pre-run example, or run one live review an hour. No account needed.</p>
           </div>
           <a className="btn btn--primary btn--xl btn--wide" href="#review">
             {MAIN_ACTION}
@@ -32,9 +32,9 @@ export default function SiteFooter() {
         {
           title: "Product",
           links: [
-            { label: "Review a PR", href: "#review" },
-            { label: "How the agents work", href: "#agents" },
+            { label: "Architecture", href: "#agents" },
             { label: "Story", href: "#story" },
+            { label: "Demo", href: "#review" },
             { label: "Results", href: "#results" },
             { label: "Questions", href: "#questions" },
           ],
