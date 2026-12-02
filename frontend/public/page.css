@@ -252,3 +252,12 @@ main > #story > .wrap { height: auto; }
   .story-steps { grid-template-columns: 1fr; gap: 24px; }
   .story-chapters button { min-height: 44px; }
 }
+
+/* ---------- silk background (components/SilkBackground) ---------- */
+/* One fixed WebGL canvas behind the whole page. Sections are transparent, so it shows through all of
+   them; the body keeps its soot ground for when WebGL is missing. */
+.silk-bg { position: fixed; inset: 0; z-index: -1; width: 100vw; height: 100vh; height: 100lvh; display: block;
+  pointer-events: none; opacity: 0; transition: opacity 900ms ease; }
+.silk-bg.is-on { opacity: 1; }
+/* the nav lets it through too, frosted so the links stay sharp */
+.nav { background: color-mix(in oklab, var(--p-bg) 62%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }

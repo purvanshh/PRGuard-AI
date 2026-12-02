@@ -48,7 +48,7 @@ export default function SiteFooter() {
           ],
         },
       ]}
-      background="#0f0f0f"
+      background="transparent"
       ink="#ffffff"
       muted="#9a9a9a"
       accent="#dafa9c"

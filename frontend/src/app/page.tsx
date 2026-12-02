@@ -20,7 +20,7 @@ export default function Home() {
             <ReviewApp />
           </div>
         </section>
-        <section className="section ground-inverse g2m" id="agents" aria-labelledby="agents-h" dangerouslySetInnerHTML={html(AGENTS)} />
+        <section className="section g2m" id="agents" aria-labelledby="agents-h" dangerouslySetInnerHTML={html(AGENTS)} />
         <StorySection />
         <section className="section statement" id="statement" data-moment="letters-assemble" aria-labelledby="statement-h" dangerouslySetInnerHTML={html(STATEMENT)} />
         <section className="section g2m" id="results" aria-labelledby="results-h" dangerouslySetInnerHTML={html(RESULTS)} />
