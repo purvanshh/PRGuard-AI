@@ -21,6 +21,7 @@ export const NAV = `
       <div class="nav__item"><a class="nav__link" href="#agents">Agents</a></div>
       <div class="nav__item"><a class="nav__link" href="#results">Results</a></div>
       <div class="nav__item"><a class="nav__link" href="#questions">Questions</a></div>
+      <div class="nav__item"><a class="nav__link" href="/story/">Story</a></div>
     </nav>
     <div class="nav__actions">
       <a class="btn btn--primary" href="#review">${MAIN_ACTION}</a>

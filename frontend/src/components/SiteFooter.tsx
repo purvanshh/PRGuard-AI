@@ -36,6 +36,7 @@ export default function SiteFooter() {
             { label: "How the agents work", href: "#agents" },
             { label: "Results", href: "#results" },
             { label: "Questions", href: "#questions" },
+            { label: "Story", href: "/story/" },
           ],
         },
         {
