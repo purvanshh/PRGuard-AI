@@ -12,6 +12,10 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![CI](https://github.com/purvanshh/PRGuard-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/purvanshh/PRGuard-AI/actions)
 
+<br>
+
+**[▶ Watch the 30-second launch video](https://frontend-chi-three-97.vercel.app/story/)** &nbsp;·&nbsp; **[Try the live app](https://frontend-chi-three-97.vercel.app)** &nbsp;·&nbsp; [API status](https://purvanshh-prguard-ai.hf.space/api/status)
+
 </div>
 
 ---
@@ -22,8 +26,33 @@ The system is built for production: asynchronous task queues with retry logic, P
 
 ---
 
+## Live Demo
+
+| | |
+|---|---|
+| **Web app** | [frontend-chi-three-97.vercel.app](https://frontend-chi-three-97.vercel.app): Next.js static export on Vercel |
+| **API** | [purvanshh-prguard-ai.hf.space](https://purvanshh-prguard-ai.hf.space/api/status): FastAPI in a single Hugging Face Docker Space |
+| **Launch video** | [frontend-chi-three-97.vercel.app/story](https://frontend-chi-three-97.vercel.app/story/): 30 s, 1080p60, on the app's Story page with chapters |
+
+Paste a public GitHub pull request link or the output of `git diff`. No account is needed; each visitor
+gets 10 reviews an hour and diffs up to 300 KB. Reviews are kept in memory for one hour.
+
+What happens when you press **Start review** (the same flow the launch video animates):
+
+1. The browser sends `POST /api/reviews` with `{"pr_url": ...}` or `{"diff": ...}`.
+2. The API checks, in order, the per-IP rate limit, the diff size, and the client's daily token allowance, then queues a job and answers `202` with its id.
+3. A thread pool fetches the diff from GitHub (skipped for pasted diffs) and runs the Security, Logic and Style agents in parallel. Each runs its rule checks and tools first, then the model.
+4. The coordinator questions disagreements, and the arbitrator de-duplicates findings and assigns a confidence tier.
+5. The frontend polls `GET /api/reviews/{id}` and renders each stage as it finishes, then the ranked report.
+
+`GET /api/status` reports the model in use and whether an LLM key is configured. Without one, the agents
+run only their rule-based passes and the report says so (for example "7 rule-based, 0 LLM-reasoned").
+
+---
+
 ## Table of Contents
 
+- [Live Demo](#live-demo)
 - [Architecture](#architecture)
 - [Example Output](#example-output)
 - [Agent Breakdown](#agent-breakdown)
@@ -252,7 +281,7 @@ The server runs on `http://localhost:8000`.
 pytest
 ```
 
-The test suite enforces a minimum coverage threshold of 70%. 288 tests cover diff parsing, agent analysis, confidence scoring, evaluation infrastructure, model routing, scalability controls, distributed tracing, security hardening, human-in-the-loop review, circuit breaker behaviour, token budgeting, health checks, sanitization, repository caching, task registry, Celery task execution, Pydantic schemas, structured logging, tool executor (including all 14 per-agent tools), policy engine, feedback loop, prompt management, batch review scripts, and the end-to-end pipeline. Current coverage is 77%.
+The test suite enforces a minimum coverage threshold of 70%. 405 tests cover diff parsing, agent analysis, confidence scoring, evaluation infrastructure, model routing, scalability controls, distributed tracing, security hardening, human-in-the-loop review, circuit breaker behaviour, token budgeting, health checks, sanitization, repository caching, task registry, Celery task execution, Pydantic schemas, structured logging, tool executor (including all 14 per-agent tools), policy engine, feedback loop, prompt management, batch review scripts, the public web API, and the end-to-end pipeline. Current coverage is 79%.
 
 ---
 
@@ -412,27 +441,36 @@ Reference: [`.env.example`](.env.example)
 prguard-ai/
 ├── src/
 │   └── prguard_ai/
-│       ├── agents/          # Style, Logic, Security, Arbitrator, Coordinator agents
-│       ├── analysis/        # Diff parsing, AST analysis, repo cache, sandbox, ChromaDB indexing
+│       ├── agents/          # Style, Logic, Security, Coordinator, Arbitrator agents and their tool executor
+│       ├── analysis/        # Diff parsing, tree-sitter AST analysis, repo cache, sandbox, ChromaDB indexing
+│       ├── api/             # Public web API (/api/reviews) and the single-process review pipeline
 │       ├── confidence/      # Weighted confidence scoring engine
 │       ├── config/          # Pydantic Settings with environment-driven configuration
 │       ├── cost/            # LLM budget manager and token tracking
-│       ├── dashboard/       # Optional web dashboard
-│       ├── db/              # SQLAlchemy models, async session, Redis client
+│       ├── dashboard/       # Optional human-review web dashboard
+│       ├── db/              # SQLAlchemy models and async session
+│       ├── evaluation/      # Evaluator, benchmark dataset tooling, online feedback signals
 │       ├── gh_client/       # Webhook server, GitHub API client, App authentication
-│       ├── llm/             # LLM client with circuit breaker and token budgeting
+│       ├── llm/             # OpenAI-compatible LLM client, model router, token budgeting
 │       ├── observability/   # Structured JSON logging, OpenTelemetry tracing, Prometheus metrics, event streaming
+│       ├── policy/          # Per-repository review policy engine
 │       ├── reliability/     # Circuit breaker implementation
 │       ├── schemas/         # Pydantic models (AgentOutput, Issue, PullRequestReport, ReviewContext)
-│       ├── security/        # Per-repo and per-installation rate limiting
+│       ├── security/        # Rate limiting, prompt-injection guards, secret redaction
+│       ├── semgrep/         # Semgrep scanner, result parser, rule weights, autofix
 │       └── task_queue/      # Celery app, orchestrator, task definitions, task registry, Redis client
+├── frontend/                # Next.js web app: review app, Story page with the launch video (Vercel)
 ├── alembic/                 # Database migration environment and revisions
-├── deploy/                  # Production Docker Compose and Prometheus configuration
-├── docs/                    # Architecture documentation, example reviews, runbook
+├── dataset/                 # Real CVE-fix pull requests used for evaluation
+├── deploy/                  # Production Compose, Prometheus, Grafana, Alertmanager, Hugging Face Space image
+├── docs/                    # Architecture, ADRs, runbook, SLOs, example reviews
 ├── fixtures/                # Test fixtures and sample diff data
+├── helm/                    # Helm chart for Kubernetes
 ├── prompts/                 # Agent prompt templates
-├── scripts/                 # Utility and maintenance scripts
-├── tests/                   # Unit and integration test suite (288 tests, 77% coverage)
+├── rules/                   # Custom Semgrep rules (Python, JavaScript, Go, Rust)
+├── scripts/                 # Demo, evaluation, benchmark and deploy scripts
+├── terraform/               # Infrastructure as code
+├── tests/                   # Unit and integration test suite (405 tests, 79% coverage)
 ├── .github/workflows/       # GitHub Actions CI pipeline
 ├── Dockerfile               # Python 3.11-slim container image
 ├── docker-compose.yml       # Multi-service orchestration (API, worker, Redis, PostgreSQL)
