@@ -66,7 +66,6 @@ def _chunks_from_repo(repo_path: Path, max_chars: int = 1500) -> List[dict]:
                 "name": match.group(1),
             })
         if not chunks or chunks[-1]["path"] != rel_path:
-            first_line = text.splitlines()[0] if text.splitlines() else ""
             chunks.append({
                 "id": hashlib.md5(f"{rel_path}:top".encode()).hexdigest()[:16],
                 "path": rel_path,

@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from collections import Counter
 from functools import lru_cache
-from typing import List, Tuple
 
 from prguard_ai.schemas.agent_output import Issue
 

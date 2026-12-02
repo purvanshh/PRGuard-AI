@@ -32,10 +32,6 @@ MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024  # 2MB
 MAX_PYTHON_FILES_INDEXED = 1000
 
 
-def _is_truthy(value: str | None) -> bool:
-    return str(value).lower() in {"1", "true", "yes", "on"}
-
-
 class RepoSandboxError(RuntimeError):
     pass
 
