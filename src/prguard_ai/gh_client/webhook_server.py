@@ -8,48 +8,27 @@ import json
 import logging
 import re
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, status
 from pydantic import ValidationError
 
 from prguard_ai.config.settings import settings
-from prguard_ai.analysis.repo_indexer import initialize_repo_index
-from prguard_ai.analysis.code_graph import build_code_graph
-from prguard_ai.analysis.repo_sandbox import RepoSandboxError, cleanup_repository, clone_repository
-from prguard_ai.gh_client.github_client import (
-    format_pr_review,
-    get_pr_diff,
-    post_pr_comment,
-    post_inline_comment,
-)
 from prguard_ai.observability.logging import fetch_pr_logs
 from prguard_ai.observability.event_stream import broker
-from prguard_ai.observability.metrics import (
-    TOTAL_PRS_PROCESSED,
-    AGENT_EXECUTION_TIME,
-    REVIEW_CONFIDENCE,
-)
 from prguard_ai.observability.tracing import get_tracer
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from fastapi.responses import PlainTextResponse
 from prguard_ai.task_queue.celery_app import (
-    run_logic_agent,
-    run_security_agent,
-    run_style_agent,
     review_pr,
 )
 from prguard_ai.task_queue.task_registry import (
-    acquire_global_slot,
-    complete_pr_processing,
     defer_pr_delivery,
     is_pr_processing,
     register_pr_processing,
-    release_global_slot,
 )
 from prguard_ai.security.rate_limiter import check_installation_limit, check_repo_limit
 from prguard_ai.task_queue.redis_client import get_redis
-from prguard_ai.schemas.agent_output import AgentOutput
 from prguard_ai.schemas.webhook import WebhookPayload
 
 logger = logging.getLogger(__name__)
@@ -85,16 +64,6 @@ def _validate_pr_number(raw: object) -> int:
             detail={"error": "invalid_pr_number", "reason": "Pull request number must be positive."},
         )
     return pr_number
-
-
-def _validate_repo_url_from_payload(payload: dict) -> str:
-    repo_url = payload.get("repository", {}).get("clone_url") or payload.get("repository", {}).get("html_url")
-    if not repo_url or not isinstance(repo_url, str):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"error": "missing_repo_url", "reason": "Clone URL missing from webhook payload."},
-        )
-    return repo_url
 
 
 def validate_webhook_payload(payload: dict) -> WebhookPayload:
