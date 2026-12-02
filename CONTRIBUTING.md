@@ -69,7 +69,7 @@ src/prguard_ai/
 ├── dashboard/          # FastAPI dashboard app
 ├── db/                 # SQLAlchemy models + migrations (Alembic)
 ├── gh_client/          # GitHub integration (webhooks, GraphQL client)
-├── llm/                # LLM provider abstraction (OpenAI, NVIDIA)
+├── llm/                # LLM client (OpenAI-compatible: OpenAI, DeepSeek)
 ├── schemas/            # Pydantic models
 ├── security/           # Security analysis agent
 ├── reliability/        # Reliability analysis agent
