@@ -27,7 +27,6 @@ class Settings(BaseSettings):
     llm_input_price_per_m: float = Field(0.0, validation_alias="LLM_INPUT_PRICE_PER_M")
     llm_output_price_per_m: float = Field(0.0, validation_alias="LLM_OUTPUT_PRICE_PER_M")
     openai_api_key: str = Field("", validation_alias="OPENAI_API_KEY")
-    nvidia_api_key: str = Field("", validation_alias="NVIDIA_API_KEY")
     github_token: str = Field("", validation_alias="GITHUB_TOKEN")
     github_webhook_secret: str = Field("", validation_alias="GITHUB_WEBHOOK_SECRET")
     redis_url: str = Field("redis://redis:6379/0", validation_alias="REDIS_URL")
@@ -38,7 +37,6 @@ class Settings(BaseSettings):
     database_url: str = Field("postgresql+asyncpg://postgres:postgres@localhost:5432/prguard", validation_alias="DATABASE_URL")
 
     # Audited environment configurations
-    prguard_analysis_image: str = Field("prguard-ai-analysis:latest", validation_alias="PRGUARD_ANALYSIS_IMAGE")
     github_app_private_key: str = Field("", validation_alias="GITHUB_APP_PRIVATE_KEY")
     github_app_id: str = Field("", validation_alias="GITHUB_APP_ID")
     github_app_installation_id: str = Field("", validation_alias="GITHUB_APP_INSTALLATION_ID")
