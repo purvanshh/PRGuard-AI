@@ -110,7 +110,7 @@ def test_coordinator_stopping_conditions():
 
 def test_review_pr_orchestrator(monkeypatch):
     # Set Celery to always eager for testing synchronous execution
-    monkeypatch.setattr(celery_app.conf, "task_always_eager", True)
+    monkeypatch.setitem(celery_app.conf, "task_always_eager", True)
 
     # Mock generate_analysis in all agent modules to return correct JSON structure
     mocked_response = {

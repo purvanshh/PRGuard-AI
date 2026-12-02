@@ -17,7 +17,9 @@ from prguard_ai.analysis.diff_parser import parse_diff
 from prguard_ai.task_queue.redis_client import get_redis
 
 
-def test_token_budget_exceeded():
+def test_token_budget_exceeded(monkeypatch):
+    # The stored usage below (9000) must exceed the per-PR limit, whatever the environment sets.
+    monkeypatch.setattr(settings, "max_tokens_per_pr", 8000)
     # Patch get_redis to return a mock redis client
     mock_redis = MagicMock()
     # Mock pipe.get to return a value that exceeds the limit (e.g. 9000)

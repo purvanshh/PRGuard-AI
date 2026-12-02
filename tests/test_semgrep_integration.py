@@ -279,7 +279,7 @@ def test_review_pr_chord_includes_semgrep_when_enabled(monkeypatch):
     from prguard_ai.task_queue.orchestrator import review_pr
     from prguard_ai.db.redis_client import get_review_context
 
-    monkeypatch.setattr(celery_app.conf, "task_always_eager", True)
+    monkeypatch.setitem(celery_app.conf, "task_always_eager", True)
     monkeypatch.setenv("PRGUARD_FLAG_SEMGREP_INTEGRATION", "true")
     mocked = {"message": "", "issues": []}
     monkeypatch.setattr("prguard_ai.agents.style_agent.generate_analysis", lambda *a, **k: (_json.dumps(mocked), {}))
