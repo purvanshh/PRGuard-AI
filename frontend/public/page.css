@@ -219,6 +219,10 @@ li + li > .rv-row { box-shadow: inset 0 1px 0 var(--u-line); }
 .site-footer.bwf[data-in] .bwf-label::after { --bwf-line: 1; transition: none; }
 
 /* ---------- story section (#story) ---------- */
+/* The kit fixes every section at one screen tall; the video, chapters and steps need more, so this one
+   grows with its content (at least a screen) instead of laying its last rows over the statement. */
+main > #story { height: auto; min-height: 100vh; min-height: 100svh; }
+main > #story > .wrap { height: auto; }
 .story-eyebrow { font: 500 13px/1 var(--font-mono); letter-spacing: .2em; text-transform: uppercase; color: var(--p-accent); }
 .story-h { font: var(--display-weight) var(--t-h1)/1.05 var(--font-display); letter-spacing: var(--display-tracking); color: var(--p-ink); }
 .story-lead { max-width: 640px; font-size: var(--t-lead); line-height: 1.5; color: var(--p-muted); }
