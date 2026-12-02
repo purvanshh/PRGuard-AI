@@ -23,7 +23,7 @@ export default function Home() {
             <ReviewApp />
           </div>
         </section>
-        <section className="section statement" id="statement" data-moment="letters-assemble" aria-labelledby="statement-h" dangerouslySetInnerHTML={html(STATEMENT)} />
+        <section className="section statement" id="statement" data-moment="letters-assemble" data-moment-opts='{"to": 0.2}' aria-labelledby="statement-h" dangerouslySetInnerHTML={html(STATEMENT)} />
         <section className="section g2m" id="results" aria-labelledby="results-h" dangerouslySetInnerHTML={html(RESULTS)} />
         <section className="section" id="questions" aria-labelledby="questions-h" dangerouslySetInnerHTML={html(FAQ)} />
       </main>
