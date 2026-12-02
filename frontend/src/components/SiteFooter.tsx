@@ -34,9 +34,9 @@ export default function SiteFooter() {
           links: [
             { label: "Review a PR", href: "#review" },
             { label: "How the agents work", href: "#agents" },
+            { label: "Story", href: "#story" },
             { label: "Results", href: "#results" },
             { label: "Questions", href: "#questions" },
-            { label: "Story", href: "/story/" },
           ],
         },
         {
