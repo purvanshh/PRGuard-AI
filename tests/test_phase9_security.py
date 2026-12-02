@@ -61,12 +61,8 @@ def test_public_error_code_omits_exception_message():
     assert "password" not in code.lower()
 
 
-def test_admin_token_default_is_randomized():
-    first = Settings(_env_file=None, PRGUARD_OFFLINE_MODE=True)
-    second = Settings(_env_file=None, PRGUARD_OFFLINE_MODE=True)
-
-    assert first.admin_token != second.admin_token
-    assert len(first.admin_token) >= 32
+def test_admin_token_has_no_default():
+    assert Settings(_env_file=None, PRGUARD_OFFLINE_MODE=True).admin_token == ""
 
 
 def test_webhook_payload_validation_rejects_malformed_repo():

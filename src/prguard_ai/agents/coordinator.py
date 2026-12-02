@@ -6,6 +6,7 @@ from typing import Any, Dict, List
 
 from pydantic import TypeAdapter
 
+from prguard_ai.agents.arbitrator_agent import _severity_conflicts
 from prguard_ai.schemas.context import ReviewContext
 from prguard_ai.llm.client import generate_analysis
 
@@ -35,7 +36,11 @@ class CoordinatorAgent:
             for name, output in outputs.items()
             if any(issue.severity.lower() == "high" for issue in output.issues)
         )
-        unresolved_high_disagreement = bool(high_agents) and len(high_agents) < len(active_agents)
+        # Only a same-location severity split counts: an agent with a different
+        # scope finding nothing (style vs. an injection) is not a disagreement.
+        unresolved_high_disagreement = any(
+            any(sev == "high" for _, sev in items) for _, items in _severity_conflicts(outputs.values())
+        )
         latest_guidance = [item for item in context.coordinator_guidance[-3:] if item.strip()]
         silent_latest_round = False
         if active_agents and len(context.dialogue) >= len(active_agents):

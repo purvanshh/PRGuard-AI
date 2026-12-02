@@ -29,4 +29,4 @@ Configure in **Settings → Variables and secrets**:
 | `PUBLIC_GITHUB_TOKEN` | secret | recommended (5,000 vs 60 GitHub API calls/hour). Use a token with no private-repo access |
 | `CORS_ORIGINS` | variable | your Vercel URL, e.g. `https://prguard.vercel.app` |
 | `GLOBAL_DAILY_TOKEN_LIMIT` | variable | daily token cap, keep it under your free data-sharing allowance (default 2,000,000) |
-| `PUBLIC_REVIEWS_PER_HOUR` | variable | per-IP limit (default 10) |
+| `PUBLIC_REVIEWS_PER_HOUR` | variable | live reviews per IP per hour (default 1; the site's examples are pre-run and cost nothing) |

@@ -11,10 +11,22 @@ def test_settings_validation_and_aliases():
     assert settings.max_files_per_pr == 50
     assert settings.global_concurrency_limit == 5
     assert settings.processing_ttl_seconds == 900
-    assert len(settings.admin_token) >= 32
 
 
-def test_config_endpoint_unauthorized():
+@pytest.fixture
+def admin_token(monkeypatch):
+    token = "test-admin-token-0123456789abcdef0123"
+    monkeypatch.setattr(settings, "admin_token", token)
+    return token
+
+
+def test_config_endpoint_disabled_without_admin_token(monkeypatch):
+    monkeypatch.setattr(settings, "admin_token", "")
+    response = client.get("/config", headers={"Authorization": "Bearer "})
+    assert response.status_code == 503
+
+
+def test_config_endpoint_unauthorized(admin_token):
     response = client.get("/config")
     assert response.status_code == 401
 
@@ -22,8 +34,8 @@ def test_config_endpoint_unauthorized():
     assert response.status_code == 401
 
 
-def test_config_endpoint_success():
-    response = client.get("/config", headers={"Authorization": f"Bearer {settings.admin_token}"})
+def test_config_endpoint_success(admin_token):
+    response = client.get("/config", headers={"Authorization": f"Bearer {admin_token}"})
     assert response.status_code == 200
     data = response.json()
 

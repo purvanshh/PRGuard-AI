@@ -17,41 +17,47 @@ from prguard_ai.schemas.pr_report import PullRequestReport
 from prguard_ai.schemas.context import ReviewContext
 
 
+# Agents that judge the same kind of problem (defects and vulnerabilities). Style
+# rates naming and formatting, so its low-severity note on a line Security marks
+# high is a different finding, not a different opinion.
+_OVERLAPPING_SCOPE = {"security", "logic", "semgrep"}
+_RANK = {"high": 3, "medium": 2, "low": 1}
+
+
+def _severity_conflicts(outputs: Iterable[AgentOutput]) -> List[tuple[str, List[tuple[str, str]]]]:
+    """Locations that two or more agents flagged with different severities.
+
+    Agents have different scopes (style never reports injection), so one agent
+    staying silent where another finds something is expected, not a conflict.
+    A disagreement is only counted when two agents with overlapping scope
+    (security, logic, semgrep) flag the same file and line at different severities.
+    """
+    by_location: Dict[tuple[str, int], List[tuple[str, str]]] = defaultdict(list)
+    for output in outputs:
+        if output.agent not in _OVERLAPPING_SCOPE:
+            continue
+        for issue in output.issues:
+            by_location[(issue.file_path or "", issue.line)].append((output.agent, issue.severity.lower()))
+
+    conflicts: List[tuple[str, List[tuple[str, str]]]] = []
+    for (file_path, line), items in by_location.items():
+        # Keep each agent's most severe rating at this location.
+        worst: Dict[str, str] = {}
+        for agent, severity in items:
+            if _RANK.get(severity, 0) > _RANK.get(worst.get(agent, ""), 0):
+                worst[agent] = severity
+        if len(worst) > 1 and len(set(worst.values())) > 1:
+            location = f"{file_path}:{line}" if file_path else f"line {line}"
+            conflicts.append((location, sorted(worst.items())))
+    return conflicts
+
+
 def detect_agent_disagreements(outputs: Iterable[AgentOutput]) -> List[str]:
-    """
-    Detect high-level disagreements between agents based on severity patterns.
-    """
-    outputs_list = list(outputs)
-    if not outputs_list:
-        return []
-
-    disagreements: List[str] = []
-    agent_issue_summary: Dict[str, Dict[str, int]] = {}
-
-    for o in outputs_list:
-        summary: Dict[str, int] = {"high": 0, "medium": 0, "low": 0}
-        for issue in o.issues:
-            sev = issue.severity.lower()
-            if sev in summary:
-                summary[sev] += 1
-        agent_issue_summary[o.agent] = summary
-
-    for agent_a, summary_a in agent_issue_summary.items():
-        for agent_b, summary_b in agent_issue_summary.items():
-            if agent_a >= agent_b:
-                continue
-            high_a = summary_a["high"]
-            high_b = summary_b["high"]
-            if high_a > 0 and high_b == 0:
-                disagreements.append(
-                    f"{agent_a} reports high-severity issues while {agent_b} does not."
-                )
-            if high_b > 0 and high_a == 0:
-                disagreements.append(
-                    f"{agent_b} reports high-severity issues while {agent_a} does not."
-                )
-
-    return disagreements
+    """Same-location severity disagreements between agents, one sentence each."""
+    return [
+        f"Agents rate {location} differently ({', '.join(f'{agent}: {sev}' for agent, sev in items)})."
+        for location, items in _severity_conflicts(outputs)
+    ]
 
 
 def _issue_tokens(issue: Issue) -> set[str]:
@@ -156,20 +162,8 @@ def deduplicate_issues(issues: Iterable[Issue], threshold: float = 0.72, hard_lo
 
 
 def resolve_conflicts(outputs: Iterable[AgentOutput]) -> List[str]:
-    """Identify same-location severity disagreements for the final review narrative."""
-    by_location: Dict[tuple[str, int], List[tuple[str, Issue]]] = defaultdict(list)
-    for output in outputs:
-        for issue in output.issues:
-            by_location[(issue.file_path or "", issue.line)].append((output.agent, issue))
-
-    conflicts: List[str] = []
-    for (file_path, line), items in by_location.items():
-        severities = {issue.severity for _, issue in items}
-        if len(items) > 1 and len(severities) > 1:
-            agent_bits = ", ".join(f"{agent}:{issue.severity}" for agent, issue in items)
-            location = f"{file_path}:{line}" if file_path else f"line {line}"
-            conflicts.append(f"Resolved severity conflict at {location} across {agent_bits}.")
-    return conflicts
+    """Alias kept for callers of the old API; same-location conflicts only."""
+    return detect_agent_disagreements(outputs)
 
 
 def aggregate_confidence_with_weights(outputs: Iterable[AgentOutput]) -> float:
@@ -215,7 +209,7 @@ def arbitrate_confidence(context: ReviewContext, partial: bool = False) -> PullR
         rank = {"high": 3, "medium": 2, "low": 1}
         raw_issues = sorted(raw_issues, key=lambda i: -rank.get(i.severity, 0))[:cap]
     issues = deduplicate_issues(raw_issues, threshold=0.99, hard_loc_match=True)
-    disagreements = detect_agent_disagreements(successful_outputs) + resolve_conflicts(successful_outputs)
+    disagreements = detect_agent_disagreements(successful_outputs)
 
     report = PullRequestReport(
         overall_confidence=overall_confidence,

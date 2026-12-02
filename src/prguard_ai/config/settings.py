@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import secrets
 from pydantic_settings import BaseSettings
 from pydantic import Field, model_validator
 
@@ -65,7 +64,8 @@ class Settings(BaseSettings):
     max_tokens_per_request: int = Field(2048, validation_alias="MAX_TOKENS_PER_REQUEST")
     # Per-review token allowance, counting prompt AND completion tokens.
     max_tokens_per_pr: int = Field(400_000, validation_alias="MAX_TOKENS_PER_PR")
-    admin_token: str = Field(default_factory=lambda: secrets.token_urlsafe(32), validation_alias="ADMIN_TOKEN")
+    # Required for /config, with no default: when unset the admin endpoint is disabled (503).
+    admin_token: str = Field("", validation_alias="ADMIN_TOKEN")
 
     # Semgrep static analysis integration
     semgrep_binary: str = Field("semgrep", validation_alias="SEMGREP_BINARY")
@@ -83,7 +83,7 @@ class Settings(BaseSettings):
     cors_origin_regex: str = Field(
         r"https://.*\.vercel\.app|http://(localhost|127\.0\.0\.1)(:\d+)?", validation_alias="CORS_ORIGIN_REGEX"
     )
-    public_reviews_per_hour: int = Field(10, validation_alias="PUBLIC_REVIEWS_PER_HOUR")
+    public_reviews_per_hour: int = Field(1, validation_alias="PUBLIC_REVIEWS_PER_HOUR")
     public_max_diff_bytes: int = Field(300_000, validation_alias="PUBLIC_MAX_DIFF_BYTES")
     public_max_concurrent_reviews: int = Field(3, validation_alias="PUBLIC_MAX_CONCURRENT_REVIEWS")
     # X-Forwarded-For is honoured only when the TCP peer is one of these proxies

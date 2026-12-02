@@ -7,6 +7,7 @@ import hmac
 import json
 import logging
 import re
+import secrets
 import time
 from typing import Any, Dict
 
@@ -403,7 +404,13 @@ async def get_config(
     """
     Admin-only endpoint that serializes the current settings, masking sensitive keys.
     """
-    if not credentials or credentials.credentials != settings.admin_token:
+    if not settings.admin_token:
+        # No default token exists: the endpoint stays off until ADMIN_TOKEN is set.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin endpoint disabled: set ADMIN_TOKEN to enable it",
+        )
+    if not credentials or not secrets.compare_digest(credentials.credentials, settings.admin_token):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing admin token",

@@ -23,6 +23,9 @@ def _reset(monkeypatch):
     # Per-client token quotas persist in (fake) Redis across tests; the dedicated
     # quota test re-enables them.
     monkeypatch.setattr(settings, "public_daily_tokens_per_ip", 0)
+    # The shipped default is one live review per hour; tests that aren't about the
+    # rate limit need room for several submissions.
+    monkeypatch.setattr(settings, "public_reviews_per_hour", 10)
     public.reset_rate_limits()
     public._jobs.clear()
     yield
@@ -259,3 +262,9 @@ def test_fetch_refuses_private_repository(monkeypatch):
         public.fetch_pull_request("o", "r", 1)
     assert exc.value.code == "pr_not_found"
     assert not any(c["stream"] for c in calls), "diff must not be fetched for a private repo"
+
+
+def test_default_is_one_live_review_per_hour():
+    from prguard_ai.config.settings import Settings
+
+    assert Settings(_env_file=None, PRGUARD_OFFLINE_MODE=True).public_reviews_per_hour == 1

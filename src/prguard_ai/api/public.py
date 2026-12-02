@@ -403,10 +403,12 @@ async def create_review(body: ReviewRequest, request: Request) -> Dict[str, Any]
         allowed, retry_after = _check_rate_limit(ip)
         if not allowed:
             minutes = max(1, retry_after // 60)
+            per_hour = settings.public_reviews_per_hour
+            allowance = "one live review" if per_hour == 1 else f"{per_hour} live reviews"
             raise PublicError(
                 "rate_limited",
-                f"You've hit the limit of {settings.public_reviews_per_hour} reviews per hour. "
-                f"Try again in about {minutes} min.",
+                f"The demo allows {allowance} per hour per visitor, and you've used it. "
+                f"Try again in about {minutes} min, or open one of the pre-run examples.",
                 429,
             )
         pr_ref: Optional[tuple[str, str, int]] = None

@@ -91,3 +91,12 @@ def test_partial_arbitration_reports_all_failed_agents():
     assert report.issues == []
     assert len(report.disagreements) == 2
     assert report.overall_confidence == 0.0
+
+
+def test_style_notes_do_not_count_as_disagreements():
+    outputs = [
+        AgentOutput(agent="security", confidence=0.8, issues=[issue(4, "high", "Hardcoded API key")]),
+        AgentOutput(agent="style", confidence=0.5, issues=[issue(4, "low", "Constant name style")]),
+    ]
+
+    assert resolve_conflicts(outputs) == []

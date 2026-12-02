@@ -70,3 +70,51 @@ def test_aggregate_tier_downgrades_unverified_high_severity():
     ]
 
     assert aggregate_confidence_tier(outputs) == ConfidenceTier.LOW
+
+
+def test_aggregate_tier_high_when_top_findings_are_verified_despite_unverified_low_ones():
+    # Verified high-severity findings should not be dragged to "medium" by an unverified style nit.
+    outputs = [
+        AgentOutput(
+            agent="security",
+            confidence=0.9,
+            issues=[Issue(line=1, severity="high", message="x", evidence="y", confidence_source="llm_reasoning", verified=True)],
+        ),
+        AgentOutput(
+            agent="style",
+            confidence=0.5,
+            issues=[Issue(line=9, severity="low", message="naming", evidence="z", confidence_source="llm_reasoning")],
+        ),
+    ]
+
+    assert aggregate_confidence_tier(outputs) == ConfidenceTier.HIGH
+
+
+def test_aggregate_tier_medium_for_partly_backed_medium_findings():
+    outputs = [
+        AgentOutput(
+            agent="logic",
+            confidence=0.6,
+            issues=[
+                Issue(line=1, severity="medium", message="a", evidence="y", confidence_source="rule_based"),
+                Issue(line=2, severity="medium", message="b", evidence="y", confidence_source="llm_reasoning"),
+            ],
+        )
+    ]
+
+    assert aggregate_confidence_tier(outputs) == ConfidenceTier.MEDIUM
+
+
+def test_aggregate_tier_counts_model_findings_corroborated_by_a_rule_on_the_same_line():
+    outputs = [
+        AgentOutput(
+            agent="security",
+            confidence=0.9,
+            issues=[
+                Issue(line=7, severity="high", message="SQL injection", evidence="q", confidence_source="rule_based", file_path="a.py"),
+                Issue(line=7, severity="high", message="query built by concatenation", evidence="q", confidence_source="llm_reasoning", file_path="a.py"),
+            ],
+        )
+    ]
+
+    assert aggregate_confidence_tier(outputs) == ConfidenceTier.HIGH

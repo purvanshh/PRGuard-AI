@@ -105,21 +105,44 @@ def compute_confidence_tier(agent_output: AgentOutput) -> ConfidenceTier:
     return ConfidenceTier.MEDIUM
 
 
+_SEVERITY_RANK = {"high": 3, "medium": 2, "low": 1}
+
+
+def _backed(issue: Issue) -> bool:
+    """A finding is backed when a deterministic check raised it or a tool verified it."""
+    return issue.verified or issue.confidence_source in ("rule_based", "semgrep")
+
+
 def aggregate_confidence_tier(outputs: Iterable[AgentOutput]) -> ConfidenceTier:
+    """How much of the review's evidence is checkable, judged on its most severe findings.
+
+    HIGH: every finding at the top severity was raised by a rule/Semgrep, verified by a tool,
+          or sits on a line a rule/Semgrep/tool also flagged.
+    LOW: a high-severity finding rests on model reasoning alone, or almost nothing is backed.
+    MEDIUM: otherwise.
+    A tier, not a probability: these thresholds are not calibrated against outcomes.
+    """
     outputs_list = list(outputs)
     if not outputs_list:
         return ConfidenceTier.LOW
-    tiers = [compute_confidence_tier(output) for output in outputs_list]
-    has_unverified_high = any(
-        issue.severity == "high" and not issue.verified
-        for output in outputs_list
-        for issue in output.issues
-    )
-    if ConfidenceTier.LOW in tiers or has_unverified_high:
+    issues = [issue for output in outputs_list for issue in output.issues]
+    if not issues:
+        return ConfidenceTier.HIGH
+    # A model finding is corroborated when a rule, Semgrep or a tool backs the same location.
+    backed_locations = {(issue.file_path, issue.line) for issue in issues if _backed(issue)}
+
+    def backed(issue: Issue) -> bool:
+        return _backed(issue) or (issue.file_path, issue.line) in backed_locations
+
+    top = max(_SEVERITY_RANK.get(issue.severity.lower(), 1) for issue in issues)
+    top_issues = [issue for issue in issues if _SEVERITY_RANK.get(issue.severity.lower(), 1) == top]
+    if all(backed(issue) for issue in top_issues):
+        return ConfidenceTier.HIGH
+    if top == _SEVERITY_RANK["high"]:
         return ConfidenceTier.LOW
-    if ConfidenceTier.MEDIUM in tiers:
-        return ConfidenceTier.MEDIUM
-    return ConfidenceTier.HIGH
+    if sum(backed(issue) for issue in issues) / len(issues) < 0.2:
+        return ConfidenceTier.LOW
+    return ConfidenceTier.MEDIUM
 
 
 def estimate_issue_confidence(
