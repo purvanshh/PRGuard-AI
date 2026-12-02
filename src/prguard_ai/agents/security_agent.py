@@ -28,12 +28,8 @@ from prguard_ai.config.settings import settings
 
 logger = logging.getLogger(__name__)
 
-PROMPT_PATH = Path(__file__).resolve().parent.parent.parent.parent / "prompts" / "security_prompt.txt"
 MAX_FILES_PER_PR = settings.max_files_per_pr
 MAX_TOKENS_PER_AGENT = 2000
-
-
-SUSPECT_KEYWORDS = ["eval(", "exec(", "subprocess.Popen", "os.system"]
 
 
 def _strip_markdown_fence(raw: str) -> str:
@@ -60,11 +56,6 @@ def _load_prompt() -> str:
         ),
     )
     return prompt
-
-
-def _detect_sql_pattern(line: str) -> bool:
-    patterns = ["SELECT ", "INSERT ", "UPDATE ", "DELETE "]
-    return any(p in line and (" + " in line or f"{p}\"" in line or f"{p}'" in line) for p in patterns)
 
 
 def detect_eval_usage(line: str) -> bool:
