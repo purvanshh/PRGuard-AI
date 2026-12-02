@@ -30,7 +30,6 @@ from prguard_ai.config.settings import settings
 
 logger = logging.getLogger(__name__)
 
-PROMPT_PATH = Path(__file__).resolve().parent.parent.parent.parent / "prompts" / "logic_prompt.txt"
 MAX_FILES_PER_PR = settings.max_files_per_pr
 MAX_TOKENS_PER_AGENT = 2000
 
