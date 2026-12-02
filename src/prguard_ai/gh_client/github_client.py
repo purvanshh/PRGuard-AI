@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import hashlib
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -18,10 +17,6 @@ from prguard_ai.security.redaction import redact_secrets
 
 logger = logging.getLogger(__name__)
 PRGUARD_REVIEW_MARKER = "<!-- prguard-ai-review -->"
-
-
-def _is_truthy(value: str | None) -> bool:
-    return str(value).lower() in {"1", "true", "yes", "on"}
 
 
 def _offline_mode_enabled() -> bool:
