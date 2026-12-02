@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import logging
-import os
 import shutil
 from typing import Any, Dict
 
 from sqlalchemy import text
 
-from prguard_ai.config.settings import settings
 from prguard_ai.db.session import async_session
 from prguard_ai.task_queue.redis_client import get_redis
 

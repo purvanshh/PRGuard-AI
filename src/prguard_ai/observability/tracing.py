@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from contextvars import ContextVar
 
 from opentelemetry import trace
@@ -10,10 +9,6 @@ from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExport
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
-
-
-def _is_truthy(value: str | None) -> bool:
-    return str(value).lower() in {"1", "true", "yes", "on"}
 
 
 from prguard_ai.config.settings import settings

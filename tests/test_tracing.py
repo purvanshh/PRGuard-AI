@@ -3,17 +3,7 @@ from __future__ import annotations
 import pytest
 from unittest.mock import patch, MagicMock
 from opentelemetry.sdk.trace import TracerProvider
-from prguard_ai.observability.tracing import _is_truthy, configure_tracing, get_tracer
-
-
-def test_is_truthy():
-    assert _is_truthy("1") is True
-    assert _is_truthy("true") is True
-    assert _is_truthy("YES") is True
-    assert _is_truthy("on") is True
-    assert _is_truthy("0") is False
-    assert _is_truthy("false") is False
-    assert _is_truthy(None) is False
+from prguard_ai.observability.tracing import configure_tracing, get_tracer
 
 
 def test_configure_tracing_offline():
