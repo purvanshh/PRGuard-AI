@@ -13,7 +13,7 @@ import math
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from prguard_ai.agents.arbitrator_agent import arbitrate_confidence
 from prguard_ai.agents.logic_agent import analyze_logic
@@ -21,10 +21,6 @@ from prguard_ai.agents.security_agent import analyze_security
 from prguard_ai.agents.style_agent import analyze_style
 from prguard_ai.schemas.agent_output import AgentOutput
 from prguard_ai.schemas.context import ReviewContext
-
-
-def _normalize_issue(issue: Dict[str, Any]) -> Tuple[int, str]:
-    return int(issue.get("line", 0)), str(issue.get("message", "")).strip()
 
 
 def _normalize_text(text: str) -> List[str]:
