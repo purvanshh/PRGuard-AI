@@ -14,7 +14,7 @@
 
 <br>
 
-**[▶ Watch the 30-second launch video](https://frontend-chi-three-97.vercel.app/story/)** &nbsp;·&nbsp; **[Try the live app](https://frontend-chi-three-97.vercel.app)** &nbsp;·&nbsp; [API status](https://purvanshh-prguard-ai.hf.space/api/status)
+**[▶ Watch the 30-second launch video](https://frontend-chi-three-97.vercel.app/#story)** &nbsp;·&nbsp; **[Try the live app](https://frontend-chi-three-97.vercel.app)** &nbsp;·&nbsp; [API status](https://purvanshh-prguard-ai.hf.space/api/status)
 
 </div>
 
@@ -32,7 +32,7 @@ The system is built for production: asynchronous task queues with retry logic, P
 |---|---|
 | **Web app** | [frontend-chi-three-97.vercel.app](https://frontend-chi-three-97.vercel.app): Next.js static export on Vercel |
 | **API** | [purvanshh-prguard-ai.hf.space](https://purvanshh-prguard-ai.hf.space/api/status): FastAPI in a single Hugging Face Docker Space |
-| **Launch video** | [frontend-chi-three-97.vercel.app/story](https://frontend-chi-three-97.vercel.app/story/): 30 s, 1080p60, on the app's Story page with chapters |
+| **Launch video** | [frontend-chi-three-97.vercel.app/#story](https://frontend-chi-three-97.vercel.app/#story): 30 s, 1080p60, in the Story section of the app, with chapters |
 
 Paste a public GitHub pull request link or the output of `git diff`. No account is needed; each visitor
 gets 10 reviews an hour and diffs up to 300 KB. Reviews are kept in memory for one hour.
@@ -459,7 +459,7 @@ prguard-ai/
 │       ├── security/        # Rate limiting, prompt-injection guards, secret redaction
 │       ├── semgrep/         # Semgrep scanner, result parser, rule weights, autofix
 │       └── task_queue/      # Celery app, orchestrator, task definitions, task registry, Redis client
-├── frontend/                # Next.js web app: review app, Story page with the launch video (Vercel)
+├── frontend/                # Next.js web app: review app, Story section with the launch video (Vercel)
 ├── alembic/                 # Database migration environment and revisions
 ├── dataset/                 # Real CVE-fix pull requests used for evaluation
 ├── deploy/                  # Production Compose, Prometheus, Grafana, Alertmanager, Hugging Face Space image
