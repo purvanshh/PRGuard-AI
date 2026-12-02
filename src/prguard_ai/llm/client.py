@@ -128,7 +128,17 @@ class LLMClient:
 
         if self.provider not in {"openai", "deepseek"}:
             raise ValueError(f"Unknown LLM provider: {self.provider}")
-        self.client = openai.OpenAI(**_client_kwargs())
+        # Build the SDK client only when a key is configured: openai>=3 rejects an empty key at
+        # construction, and agents must still start (rules-only) on a server without one.
+        self.client: openai.OpenAI | None = (
+            openai.OpenAI(**_client_kwargs()) if settings.active_llm_api_key else None
+        )
+
+    def _require_client(self) -> openai.OpenAI:
+        if self.client is None:
+            key_name = "DEEPSEEK_API_KEY" if self.provider == "deepseek" else "OPENAI_API_KEY"
+            raise openai.OpenAIError(f"{key_name} is not configured.")
+        return self.client
 
     def _get_model(self) -> str:
         return self.model
@@ -143,7 +153,7 @@ class LLMClient:
             raise TokenBudgetExceededError("Budget exhausted")
 
         try:
-            response = self.client.chat.completions.create(
+            response = self._require_client().chat.completions.create(
                 model=self._get_model(),
                 messages=[
                     {"role": "system", "content": "You are a code review agent."},
@@ -171,7 +181,7 @@ class LLMClient:
     ) -> BaseModel:
         model = model or self.model
         try:
-            response = self.client.beta.chat.completions.parse(
+            response = self._require_client().beta.chat.completions.parse(
                 model=model,
                 messages=[
                     {"role": "system", "content": "You are a code review agent."},
@@ -200,7 +210,7 @@ class LLMClient:
         augmented_prompt = (
             f"{prompt}\n\nRespond with JSON matching this schema:\n{schema_json}"
         )
-        response = self.client.chat.completions.create(
+        response = self._require_client().chat.completions.create(
             model=self.model,
             messages=[{"role": "user", "content": augmented_prompt}],
             response_format={"type": "json_object"},
