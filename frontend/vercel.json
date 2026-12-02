@@ -2,12 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "outputDirectory": ".next",
-  "redirects": [{ "source": "/story", "destination": "/#story", "permanent": true }, { "source": "/story/", "destination": "/#story", "permanent": true }],
+  "redirects": [
+    { "source": "/story", "destination": "/#story", "permanent": true },
+    { "source": "/story/", "destination": "/#story", "permanent": true }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",
-      "redirects": [{ "source": "/story", "destination": "/#story", "permanent": true }, { "source": "/story/", "destination": "/#story", "permanent": true }],
-  "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }]
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }]
     }
   ]
 }
