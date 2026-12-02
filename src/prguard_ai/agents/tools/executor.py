@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import ast
-import json
 import os
 import re
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Set
+from typing import Any, Callable, Dict, List
 
 from prguard_ai.agents.tools.schemas import ToolInvocation, ToolResult
 
@@ -59,10 +58,6 @@ class AgentToolExecutor:
             "check_auth_patterns": self._check_auth_patterns,
             "semgrep_scan": self._semgrep_scan,
         }
-
-    @property
-    def available_tools(self) -> List[str]:
-        return sorted(self._tools)
 
     def execute(self, invocation: ToolInvocation) -> ToolResult:
         handler = self._tools.get(invocation.tool)

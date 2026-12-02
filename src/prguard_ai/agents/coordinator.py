@@ -4,7 +4,7 @@ import json
 import logging
 from typing import Any, Dict, List
 
-from pydantic import TypeAdapter, validate_call
+from pydantic import TypeAdapter
 
 from prguard_ai.schemas.context import ReviewContext
 from prguard_ai.llm.client import generate_analysis
