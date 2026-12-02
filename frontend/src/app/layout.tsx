@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import KitScripts from "@/components/KitScripts";
+import SilkBackground from "@/components/SilkBackground";
 
 const TITLE = "PRGuard AI: AI review for GitHub pull requests";
 const DESCRIPTION =
@@ -68,6 +69,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="modulepreload" href="/assets/moments/letters-assemble/moment.js" />
       </head>
       <body>
+        <SilkBackground />
         {children}
         <KitScripts />
       </body>
