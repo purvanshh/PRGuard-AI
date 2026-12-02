@@ -1,5 +1,6 @@
 import ReviewApp from "@/components/ReviewApp";
 import SiteFooter from "@/components/SiteFooter";
+import StorySection from "@/components/StorySection";
 import { ACTIONBAR, AGENTS, FAQ, HERO, NAV, RESULTS, REVIEW_HEAD, STATEMENT } from "@/content/sections";
 
 /* type: software · deal: hero centred, nav-centre, close-type, footer-statement, rhythm dark-band, buttons arrow,
@@ -20,6 +21,7 @@ export default function Home() {
           </div>
         </section>
         <section className="section ground-inverse g2m" id="agents" aria-labelledby="agents-h" dangerouslySetInnerHTML={html(AGENTS)} />
+        <StorySection />
         <section className="section statement" id="statement" data-moment="letters-assemble" aria-labelledby="statement-h" dangerouslySetInnerHTML={html(STATEMENT)} />
         <section className="section g2m" id="results" aria-labelledby="results-h" dangerouslySetInnerHTML={html(RESULTS)} />
         <section className="section" id="questions" aria-labelledby="questions-h" dangerouslySetInnerHTML={html(FAQ)} />
