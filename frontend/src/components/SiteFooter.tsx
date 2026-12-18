@@ -36,6 +36,7 @@ export default function SiteFooter() {
             { label: "Story", href: "#story" },
             { label: "Demo", href: "#review" },
             { label: "Results", href: "#results" },
+            { label: "Claude", href: "#claude" },
             { label: "Questions", href: "#questions" },
           ],
         },

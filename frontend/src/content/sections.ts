@@ -21,6 +21,7 @@ export const NAV = `
       <div class="nav__item"><a class="nav__link" href="#story">Story</a></div>
       <div class="nav__item"><a class="nav__link" href="#review">Demo</a></div>
       <div class="nav__item"><a class="nav__link" href="#results">Results</a></div>
+      <div class="nav__item"><a class="nav__link" href="#claude">Claude</a></div>
       <div class="nav__item"><a class="nav__link" href="#questions">Questions</a></div>
     </nav>
     <div class="nav__actions">
@@ -234,8 +235,50 @@ export const RESULTS = `
       </div>
     </div>`;
 
+/* the Claude run: the same pipeline on claude-opus-5-5, figures from the README's "Running on Claude" (2026-12-18) */
+const CLAUDE_RUN = `
+<div class="ui ui-panel ui-term" data-ui="terminal-run">
+  <div class="ui-term__head">
+    <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="ui-term__title">sample_diff.txt</span>
+    <span class="ui-meta">claude-opus-5-5</span>
+    <span class="ui-spacer"></span>
+  </div>
+  <div class="ui-term__screen" data-term-screen>
+    <div class="ui-term__track" data-term-track>
+      <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~</span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>demo_full_pipeline.py</span></div>
+      <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>3 of 3 agents</span></div>
+      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">style</span><span class="ui-term__n">$0.020</span><span class="ui-term__t">7.8 s</span></div>
+      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">logic</span><span class="ui-term__n">$0.013</span><span class="ui-term__t">4.7 s</span></div>
+      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">security</span><span class="ui-term__n">$0.009</span><span class="ui-term__t">2.0 s</span></div>
+      <div class="ui-term__ln ui-term__gap" data-term-out aria-hidden="true"></div>
+      <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Findings</span><span class="ui-term__val">4</span><span class="ui-term__dim">2 high, 2 low</span></div>
+      <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Agent cost</span><span class="ui-term__val">$0.042</span><span class="ui-term__dim">a 12-line diff</span></div>
+      <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>Done</b><span class="ui-term__dim">self-hosted, not the demo</span></div>
+      <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~</span><span class="ui-term__sig">$</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
+    </div>
+  </div>
+</div>`;
+
+/* claude: the same split as the results, picture first, so the two runs read as a pair */
+export const CLAUDE = `
+    <div class="wrap">
+      <div class="grid">
+        <div class="frame frame--split fill span-6 results__frame" data-fx="painterly-landscape" data-fx-seed="41" data-visual>
+          <div class="stage"><div class="at-rise fit" style="--fit-max:480px;--ax:max(32px, 50% - 240px);--ay:48px;--ay-sm:24px" data-ui-still>${CLAUDE_RUN}</div></div>
+        </div>
+        <div class="span-5 start-8">
+          <h2 id="claude-h">It also runs on Claude</h2>
+          <p class="t-lead split-copy">Set <code>LLM_PROVIDER=anthropic</code> and every agent calls Claude through Anthropic&rsquo;s SDK. Nothing else in the pipeline changes.</p>
+          <p class="results__line">I ran the full pipeline on Claude Opus 5.5, at low effort, on the 12-line sample diff. All three agents, the coordinator and the arbitrator finished. The report had four findings: the inverted zero check that always divides by zero and the hardcoded API key at high, and two low style notes.</p>
+          <p class="results__line">The three agent calls took 14.5 seconds together and cost $0.042. That is one tiny diff, not an evaluation: real pull requests send far more tokens, and the CVE numbers above have not been rerun on Claude. The live demo still uses GPT-5.4 mini.</p>
+        </div>
+      </div>
+    </div>`;
+
 const FAQ_ITEMS: [string, string][] = [
   ["Which model does the demo use?", "GPT-5.4 mini, through OpenAI. The evaluation above ran earlier on DeepSeek (deepseek-chat), so its numbers don&rsquo;t describe the deployed model."],
+  ["Can I run it on Claude?", "Yes. Set LLM_PROVIDER=anthropic, LLM_MODEL=claude-opus-5-5 and ANTHROPIC_API_KEY when you host it yourself. Effort replaces temperature, and costs are tracked at Claude&rsquo;s list prices, so the daily dollar caps apply."],
   ["Is it ready to review real code?", "No. It&rsquo;s a student project for learning multi-agent architecture. On the synthetic benchmark about 3 in 10 findings are wrong, and the real-world test above is too small and too easy to say more."],
   ["Which languages does the reviewer know best?", "Python. The rule checks and the syntax parsing are written for it; Go, TypeScript and Rust lean on the model with lighter rule support."],
   ["Does it review private pull requests?", "Not by link. Paste the output of git diff instead, up to 300 KB."],
@@ -256,6 +299,7 @@ export const FAQ = `
             <ul class="built-on__row">
               <li><img data-icon="github" src="/assets/icons/github.svg" alt="GitHub" width="36" height="36" loading="lazy"></li>
               <li><img data-icon="openai" src="/assets/icons/openai.svg" alt="OpenAI" width="36" height="36" loading="lazy"></li>
+              <li><img data-icon="anthropic" src="/assets/icons/anthropic.svg" alt="Anthropic" width="36" height="36" loading="lazy"></li>
               <li><img data-icon="python" src="/assets/icons/python.svg" alt="Python" width="36" height="36" loading="lazy"></li>
               <li><img data-icon="fastapi" src="/assets/icons/fastapi.svg" alt="FastAPI" width="36" height="36" loading="lazy"></li>
               <li><img data-icon="hugging-face" src="/assets/icons/hugging-face.svg" alt="Hugging Face" width="36" height="36" loading="lazy"></li>
