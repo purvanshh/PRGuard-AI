@@ -8,6 +8,9 @@ from pydantic_settings import BaseSettings
 from pydantic import Field, model_validator
 
 
+LLM_PROVIDERS = frozenset({"openai", "deepseek", "anthropic"})
+
+
 class Settings(BaseSettings):
     """Environment-driven configuration settings."""
 
@@ -16,7 +19,8 @@ class Settings(BaseSettings):
     # Optional override; empty means the provider's default endpoint.
     llm_base_url: str = Field("", validation_alias="LLM_BASE_URL")
     llm_model: str = Field("gpt-5.4-mini", validation_alias="LLM_MODEL")
-    # Reasoning effort for GPT-5 / o-series models: none | low | medium | high.
+    # Reasoning effort. GPT-5 / o-series: none | low | medium | high.
+    # Claude (LLM_PROVIDER=anthropic): low | medium | high | xhigh | max ("none" maps to low).
     llm_reasoning_effort: str = Field("low", validation_alias="LLM_REASONING_EFFORT")
     # Extra completion tokens granted to reasoning models so hidden reasoning
     # does not starve the visible answer. Not counted against PR budgets.
@@ -26,6 +30,7 @@ class Settings(BaseSettings):
     llm_input_price_per_m: float = Field(0.0, validation_alias="LLM_INPUT_PRICE_PER_M")
     llm_output_price_per_m: float = Field(0.0, validation_alias="LLM_OUTPUT_PRICE_PER_M")
     openai_api_key: str = Field("", validation_alias="OPENAI_API_KEY")
+    anthropic_api_key: str = Field("", validation_alias="ANTHROPIC_API_KEY")
     github_token: str = Field("", validation_alias="GITHUB_TOKEN")
     github_webhook_secret: str = Field("", validation_alias="GITHUB_WEBHOOK_SECRET")
     redis_url: str = Field("redis://redis:6379/0", validation_alias="REDIS_URL")
@@ -109,7 +114,17 @@ class Settings(BaseSettings):
     @property
     def active_llm_api_key(self) -> str:
         """API key for the configured LLM provider."""
+        if self.llm_provider == "anthropic":
+            return self.anthropic_api_key
         return self.deepseek_api_key if self.llm_provider == "deepseek" else self.openai_api_key
+
+    @property
+    def active_llm_key_name(self) -> str:
+        """Environment variable that holds the configured provider's key."""
+        return {
+            "anthropic": "ANTHROPIC_API_KEY",
+            "deepseek": "DEEPSEEK_API_KEY",
+        }.get(self.llm_provider, "OPENAI_API_KEY")
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -117,14 +132,14 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_keys(self) -> Settings:
-        if self.llm_provider not in {"openai", "deepseek"}:
+        if self.llm_provider not in LLM_PROVIDERS:
             raise ValueError(f"Unknown LLM_PROVIDER: {self.llm_provider}")
         is_testing = os.getenv("PRGUARD_TESTING") == "true" or "PYTEST_CURRENT_TEST" in os.environ
         if not is_testing and not self.prguard_offline_mode:
             if not self.active_llm_api_key:
                 # Don't crash the server: without a key the agents still run their
                 # rule-based/AST checks and /api/status reports llm_configured=false.
-                key_name = "DEEPSEEK_API_KEY" if self.llm_provider == "deepseek" else "OPENAI_API_KEY"
+                key_name = self.active_llm_key_name
                 logging.getLogger(__name__).warning(
                     "%s is not set; LLM analysis is disabled until it is configured.", key_name
                 )
@@ -136,6 +151,6 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-__all__ = ["settings", "Settings"]
+__all__ = ["settings", "Settings", "LLM_PROVIDERS"]
 
 

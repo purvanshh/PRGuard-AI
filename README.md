@@ -279,7 +279,7 @@ refinement loop going for another round.
 - Python 3.11+
 - Docker and Docker Compose
 - A GitHub account with a repository to monitor
-- An OpenAI API key (GPT-5.4 mini by default; DeepSeek still supported via `LLM_PROVIDER=deepseek`)
+- An LLM API key: OpenAI (GPT-5.4 mini, the default), Anthropic Claude (`LLM_PROVIDER=anthropic`, see [Running on Claude](#running-on-claude)), or DeepSeek (`LLM_PROVIDER=deepseek`)
 
 ### Docker (Recommended)
 
@@ -345,6 +345,34 @@ pytest
 The test suite enforces a minimum coverage threshold of 70%. 414 tests cover diff parsing, agent analysis, confidence scoring, evaluation infrastructure, model routing, scalability controls, evaluation label-leakage checks, distributed tracing, security hardening, human-in-the-loop review, circuit breaker behaviour, token budgeting, health checks, sanitization, repository caching, task registry, Celery task execution, Pydantic schemas, structured logging, tool executor (including all 14 per-agent tools), policy engine, feedback loop, prompt management, batch review scripts, the public web API, and the end-to-end pipeline. Current coverage is 79%.
 
 ---
+
+### Running on Claude
+
+PRGuard can run every agent on Claude through the official `anthropic` SDK. Set three variables in `.env`:
+
+```bash
+LLM_PROVIDER=anthropic
+LLM_MODEL=claude-opus-5-5          # or claude-sonnet-5-5 / claude-haiku-5-5 for lower cost
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+How the Claude path differs from the OpenAI one:
+
+- **Thinking and effort.** Current Claude models think adaptively and do not accept `temperature`. `LLM_REASONING_EFFORT` becomes Claude's `effort` (`low`, `medium`, `high`, `xhigh`, `max`; `none` is treated as `low`). Thinking tokens count against `max_tokens`, so `LLM_REASONING_HEADROOM` is added to each agent's answer budget.
+- **JSON output.** Claude has no `json_object` mode. The system prompt asks for JSON only, and the existing parser removes any Markdown fences.
+- **Refusals.** On Opus 5.5, Sonnet 5.5 and Fable models, requests use server-side refusal fallbacks (`fallbacks: "default"`). If the whole chain still declines, the agent gets an empty result instead of an error.
+- **Cost tracking.** With `LLM_INPUT_PRICE_PER_M` / `LLM_OUTPUT_PRICE_PER_M` left at `0`, PRGuard uses Claude's list prices (Opus 5.5: $4 / $20 per 1M tokens). `DAILY_LIMIT_USD` and `GLOBAL_DAILY_LIMIT_USD` therefore apply to real spend.
+- **Health check.** `/health` checks the key by looking up the model, which is free, instead of sending a prompt.
+
+**Tested on 2026-12-18** with `claude-opus-5-5` at `low` effort on `fixtures/sample_diff.txt` (`python scripts/demo_full_pipeline.py --pr fixtures/sample_diff.txt`). The full pipeline completed: three agents, a coordinator critique round, and arbitration.
+
+| Agent | Time | Tokens in / out | Cost |
+|-------|------|-----------------|------|
+| Style | 7.8 s | 754 / 826 | $0.020 |
+| Logic | 4.7 s | 838 / 493 | $0.013 |
+| Security | 2.0 s | 1,649 / 136 | $0.009 |
+
+The final report had four findings. Two were high severity: the inverted `if new_value == 0` guard that divides by zero, and the hardcoded API key. Two were low severity: a whitespace-only line change and generic module-level naming. These timings and costs come from a 12-line diff. Real PRs send far more tokens, so measure on your own diffs before you set budgets. The public demo still runs GPT-5.4 mini.
 
 ## Deploy (Hugging Face + Vercel)
 
@@ -428,9 +456,10 @@ The client falls back to `GITHUB_TOKEN` if App credentials are not provided.
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `OPENAI_API_KEY` | Yes | — | OpenAI API key (when `LLM_PROVIDER=openai`, the default) |
-| `LLM_PROVIDER` | No | `openai` | `openai` or `deepseek` |
+| `LLM_PROVIDER` | No | `openai` | `openai`, `anthropic` or `deepseek` |
+| `ANTHROPIC_API_KEY` | With Claude | — | Anthropic API key (when `LLM_PROVIDER=anthropic`) |
 | `LLM_MODEL` | No | `gpt-5.4-mini` | Model used by every agent |
-| `LLM_REASONING_EFFORT` | No | `low` | GPT-5 reasoning effort: `none`, `low`, `medium`, `high` |
+| `LLM_REASONING_EFFORT` | No | `low` | GPT-5: `none`, `low`, `medium`, `high`. Claude: `low`, `medium`, `high`, `xhigh`, `max` |
 | `DEEPSEEK_API_KEY` | No | — | Only when `LLM_PROVIDER=deepseek` |
 | `GITHUB_TOKEN` | Webhook mode | — | Repository credential for webhook reviews (diff fetch, review comments). Never used for anonymous public-API requests |
 | `PUBLIC_GITHUB_TOKEN` | Recommended | — | Token used only for public-API PR fetches (60 → 5,000 calls/hour). Give it no private-repository access |
@@ -444,7 +473,7 @@ The client falls back to `GITHUB_TOKEN` if App credentials are not provided.
 | `PUBLIC_MAX_DIFF_BYTES` | No | `300000` | Largest diff the public API accepts |
 | `GLOBAL_DAILY_LIMIT_USD` | No | `10.0` | Hard cap on total LLM spend per day (only matters when prices are set) |
 | `GLOBAL_DAILY_TOKEN_LIMIT` | No | `2000000` | Hard cap on total LLM tokens per day; keep it under your OpenAI data-sharing free allowance (`0` = off) |
-| `LLM_INPUT_PRICE_PER_M` / `LLM_OUTPUT_PRICE_PER_M` | No | `0` | USD per 1M tokens for cost tracking; 0 for free data-sharing usage |
+| `LLM_INPUT_PRICE_PER_M` / `LLM_OUTPUT_PRICE_PER_M` | No | `0` | USD per 1M tokens for cost tracking; 0 for free data-sharing usage (Claude models then use their list prices) |
 | `REDIS_URL` | No | `redis://redis:6379/0` | Redis connection URL |
 | `DATABASE_URL` | No | `postgresql+asyncpg://postgres:postgres@localhost:5432/prguard` | PostgreSQL connection URL |
 | `CHROMA_PERSIST_DIR` | No | `.chroma` | ChromaDB vector index persistence directory |
@@ -512,7 +541,7 @@ prguard-ai/
 │       ├── db/              # SQLAlchemy models and async session
 │       ├── evaluation/      # Evaluator, benchmark dataset tooling, online feedback signals
 │       ├── gh_client/       # Webhook server, GitHub API client, App authentication
-│       ├── llm/             # OpenAI-compatible LLM client, model router, token budgeting
+│       ├── llm/             # LLM client (OpenAI-compatible and Claude), model router, token budgeting
 │       ├── observability/   # Structured JSON logging, OpenTelemetry tracing, Prometheus metrics, event streaming
 │       ├── policy/          # Per-repository review policy engine
 │       ├── reliability/     # Circuit breaker implementation
@@ -704,6 +733,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines, branching con
 
 Built by [Purvansh Sahu](https://github.com/purvanshh) &nbsp;|&nbsp; 4th Year CS at Scaler School of Technology + BITS Pilani &nbsp;|&nbsp; ML Research Intern at IIT Madras
 
-LLM backend: OpenAI GPT-5.4 mini (DeepSeek supported via `LLM_PROVIDER=deepseek`)
+LLM backend: OpenAI GPT-5.4 mini (Claude supported via `LLM_PROVIDER=anthropic`, DeepSeek via `LLM_PROVIDER=deepseek`)
 
 </div>

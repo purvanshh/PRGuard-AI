@@ -10,11 +10,12 @@ import threading
 import time
 from typing import Any, Dict, Tuple
 
+import anthropic
 import openai
 
 from pydantic import BaseModel
 
-from prguard_ai.config.settings import settings
+from prguard_ai.config.settings import LLM_PROVIDERS, settings
 from prguard_ai.observability.logging import log_llm_usage
 from prguard_ai.observability.metrics import LLM_TOKENS_USED
 from prguard_ai.observability.tracing import get_tracer
@@ -112,6 +113,86 @@ def system_prompt() -> str:
     )
 
 
+# --- Claude (LLM_PROVIDER=anthropic) -------------------------------------------------
+
+# Models that take server-side refusal fallbacks (beta). On a safety decline the API
+# re-runs the request on a fallback model inside the same call.
+_CLAUDE_FALLBACK_MODELS = {
+    "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5",
+}
+_CLAUDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+_CLAUDE_EFFORTS = {"low", "medium", "high", "xhigh", "max"}
+
+# USD per 1M tokens (input, output), used when LLM_*_PRICE_PER_M are left at 0.
+_CLAUDE_PRICES = {
+    "claude-fable-5-2": (8.0, 40.0),
+    "claude-opus-5-5": (4.0, 20.0),
+    "claude-opus-5": (5.0, 25.0),
+    "claude-sonnet-5-5": (2.0, 10.0),
+    "claude-sonnet-5": (2.0, 10.0),
+    "claude-haiku-5-5": (0.10, 0.50),
+}
+
+
+def is_claude_model(model: str) -> bool:
+    return model.lower().startswith("claude-")
+
+
+def claude_request_kwargs(model: str, max_tokens: int) -> Dict[str, Any]:
+    """Request kwargs for a Claude model.
+
+    Current Claude models think adaptively and reject sampling parameters, so no
+    temperature is sent; depth is set with effort instead. Thinking tokens count
+    against max_tokens, so the reasoning headroom is added on top of the answer budget.
+    """
+    kwargs: Dict[str, Any] = {
+        "model": model,
+        "max_tokens": max_tokens + max(0, settings.llm_reasoning_headroom),
+    }
+    effort = (settings.llm_reasoning_effort or "").strip().lower()
+    if effort == "none" or not effort:
+        effort = "low"
+    legacy = model.startswith(("claude-3", "claude-haiku-4", "claude-sonnet-4-5"))
+    if effort in _CLAUDE_EFFORTS and not legacy:
+        kwargs["output_config"] = {"effort": effort}
+    if model in _CLAUDE_FALLBACK_MODELS:
+        kwargs["betas"] = [_CLAUDE_FALLBACK_BETA]
+        kwargs["fallbacks"] = "default"
+    return kwargs
+
+
+def claude_complete(
+    client: anthropic.Anthropic,
+    model: str,
+    prompt: str,
+    max_tokens: int,
+    system: str | None = None,
+) -> Tuple[str, int, int]:
+    """Send one prompt to Claude; return (text, input_tokens, output_tokens)."""
+    request: Dict[str, Any] = {
+        **claude_request_kwargs(model, max_tokens),
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    if system:
+        request["system"] = system
+    response = client.beta.messages.create(**request)
+    if response.stop_reason == "refusal":
+        category = getattr(response.stop_details, "category", None) if response.stop_details else None
+        logger.warning("Claude declined the request (model=%s, category=%s)", model, category)
+        text = ""
+    else:
+        if response.stop_reason == "max_tokens":
+            logger.warning("Claude hit max_tokens (model=%s); output may be truncated", model)
+        text = "".join(block.text for block in response.content if block.type == "text")
+    usage = response.usage
+    input_tokens = (
+        (usage.input_tokens or 0)
+        + (usage.cache_read_input_tokens or 0)
+        + (usage.cache_creation_input_tokens or 0)
+    )
+    return text, input_tokens, usage.output_tokens or 0
+
+
 class LLMClient:
     def __init__(
         self,
@@ -126,18 +207,17 @@ class LLMClient:
         self.token_budget = token_budget
         self.call_count = 0
 
-        if self.provider not in {"openai", "deepseek"}:
+        if self.provider not in LLM_PROVIDERS:
             raise ValueError(f"Unknown LLM provider: {self.provider}")
         # Build the SDK client only when a key is configured: openai>=3 rejects an empty key at
         # construction, and agents must still start (rules-only) on a server without one.
-        self.client: openai.OpenAI | None = (
-            openai.OpenAI(**_client_kwargs()) if settings.active_llm_api_key else None
+        self.client: openai.OpenAI | anthropic.Anthropic | None = (
+            _new_client() if settings.active_llm_api_key else None
         )
 
-    def _require_client(self) -> openai.OpenAI:
+    def _require_client(self) -> Any:
         if self.client is None:
-            key_name = "DEEPSEEK_API_KEY" if self.provider == "deepseek" else "OPENAI_API_KEY"
-            raise openai.OpenAIError(f"{key_name} is not configured.")
+            raise RuntimeError(f"{settings.active_llm_key_name} is not configured.")
         return self.client
 
     def _get_model(self) -> str:
@@ -151,6 +231,14 @@ class LLMClient:
     ) -> str:
         if self.token_budget and not self.token_budget.check_and_consume(max_tokens or self.max_tokens):
             raise TokenBudgetExceededError("Budget exhausted")
+
+        if self.provider == "anthropic":
+            text, _, _ = claude_complete(
+                self._require_client(), self._get_model(), prompt,
+                max_tokens or self.max_tokens, system="You are a code review agent.",
+            )
+            self.call_count += 1
+            return text
 
         try:
             response = self._require_client().chat.completions.create(
@@ -180,6 +268,11 @@ class LLMClient:
         model: str | None = None,
     ) -> BaseModel:
         model = model or self.model
+        if self.provider == "anthropic":
+            try:
+                return self._fallback_json_mode(prompt, response_schema)
+            except Exception as e:
+                raise LLMOutputError(f"Claude JSON output failed validation: {e}") from e
         try:
             response = self._require_client().beta.chat.completions.parse(
                 model=model,
@@ -210,6 +303,13 @@ class LLMClient:
         augmented_prompt = (
             f"{prompt}\n\nRespond with JSON matching this schema:\n{schema_json}"
         )
+        if self.provider == "anthropic":
+            text, _, _ = claude_complete(
+                self._require_client(), self.model, augmented_prompt, self.max_tokens,
+                system="You are a code review agent. Respond only with valid JSON.",
+            )
+            self.call_count += 1
+            return response_schema.model_validate_json(_strip_markdown_fence(text))
         response = self._require_client().chat.completions.create(
             model=self.model,
             messages=[{"role": "user", "content": augmented_prompt}],
@@ -314,6 +414,10 @@ def calculate_llm_cost(model: str, prompt_tokens: int, completion_tokens: int) -
     completion_rate = settings.llm_output_price_per_m / 1_000_000
 
     m = model.lower()
+    if m in _CLAUDE_PRICES and not (settings.llm_input_price_per_m or settings.llm_output_price_per_m):
+        input_price, output_price = _CLAUDE_PRICES[m]
+        prompt_rate = input_price / 1_000_000
+        completion_rate = output_price / 1_000_000
     if "deepseek" in m:
         prompt_rate = 0.5 / 1_000_000
         completion_rate = 2.0 / 1_000_000
@@ -332,21 +436,31 @@ def _client_kwargs() -> Dict[str, Any]:
     return kwargs
 
 
-_CLIENT_SINGLETON: openai.OpenAI | None = None
+def _new_client() -> openai.OpenAI | anthropic.Anthropic:
+    if settings.llm_provider == "anthropic":
+        kwargs: Dict[str, Any] = {
+            "api_key": settings.anthropic_api_key, "timeout": 120.0, "max_retries": 1,
+        }
+        if settings.llm_base_url:
+            kwargs["base_url"] = settings.llm_base_url
+        return anthropic.Anthropic(**kwargs)
+    return openai.OpenAI(**_client_kwargs())
 
 
-def _get_client() -> openai.OpenAI:
+_CLIENT_SINGLETON: openai.OpenAI | anthropic.Anthropic | None = None
+
+
+def _get_client() -> Any:
     global _CLIENT_SINGLETON
     provider = settings.llm_provider
-    if provider not in {"openai", "deepseek"}:
+    if provider not in LLM_PROVIDERS:
         raise RuntimeError(f"Unknown LLM provider: {provider}")
     if not settings.active_llm_api_key:
-        key_name = "DEEPSEEK_API_KEY" if provider == "deepseek" else "OPENAI_API_KEY"
-        raise RuntimeError(f"{key_name} is not configured.")
+        raise RuntimeError(f"{settings.active_llm_key_name} is not configured.")
     if _CLIENT_SINGLETON is None:
         with _LOCK:
             if _CLIENT_SINGLETON is None:
-                _CLIENT_SINGLETON = openai.OpenAI(**_client_kwargs())
+                _CLIENT_SINGLETON = _new_client()
     return _CLIENT_SINGLETON
 
 
@@ -465,6 +579,34 @@ def generate_analysis(
         raise
 
 
+def _openai_call(
+    client: openai.OpenAI,
+    model: str,
+    prompt: str,
+    requested: int,
+    temperature: float,
+    expect_json: bool,
+) -> Tuple[str, Dict[str, int]]:
+    request_kwargs: Dict[str, Any] = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt()},
+            {"role": "user", "content": prompt},
+        ],
+        **build_completion_kwargs(model, requested, temperature),
+    }
+    if expect_json:
+        request_kwargs["response_format"] = {"type": "json_object"}
+    response = llm_breaker.call(client.chat.completions.create, **request_kwargs)
+    message = response.choices[0].message.content or ""
+    usage_obj = response.usage
+    return message, {
+        "prompt_tokens": usage_obj.prompt_tokens if usage_obj else 0,
+        "completion_tokens": usage_obj.completion_tokens if usage_obj else 0,
+        "total_tokens": usage_obj.total_tokens if usage_obj else 0,
+    }
+
+
 def _call_with_retries(
     model: str,
     prompt: str,
@@ -488,24 +630,17 @@ def _call_with_retries(
             span.set_attribute("llm.attempt", attempt)
             try:
                 client = _get_client()
-                request_kwargs = {
-                    "model": model,
-                    "messages": [
-                        {"role": "system", "content": system_prompt()},
-                        {"role": "user", "content": prompt},
-                    ],
-                    **build_completion_kwargs(model, requested, temperature),
-                }
-                if expect_json:
-                    request_kwargs["response_format"] = {"type": "json_object"}
-                response = llm_breaker.call(client.chat.completions.create, **request_kwargs)
-                message = response.choices[0].message.content or ""
-                usage_obj = response.usage
-                usage = {
-                    "prompt_tokens": usage_obj.prompt_tokens if usage_obj else 0,
-                    "completion_tokens": usage_obj.completion_tokens if usage_obj else 0,
-                    "total_tokens": usage_obj.total_tokens if usage_obj else 0,
-                }
+                if settings.llm_provider == "anthropic":
+                    message, in_tok, out_tok = llm_breaker.call(
+                        claude_complete, client, model, prompt, requested, system_prompt(),
+                    )
+                    usage = {
+                        "prompt_tokens": in_tok,
+                        "completion_tokens": out_tok,
+                        "total_tokens": in_tok + out_tok,
+                    }
+                else:
+                    message, usage = _openai_call(client, model, prompt, requested, temperature, expect_json)
                 meta = {
                     "model": model,
                     "prompt_tokens": usage.get("prompt_tokens", 0),
@@ -551,12 +686,12 @@ def _call_with_retries(
                 return message, meta
             except CircuitBreakerError:
                 raise
-            except openai.RateLimitError as exc:
+            except (openai.RateLimitError, anthropic.RateLimitError) as exc:
                 last_error = exc
                 span.record_exception(exc)
                 logger.warning("Rate limit hit (attempt %s/%s). Backing off.", attempt, MAX_RETRIES)
                 time.sleep(RETRY_BACKOFF_SECONDS * attempt)
-            except openai.OpenAIError as exc:
+            except (openai.OpenAIError, anthropic.AnthropicError) as exc:
                 last_error = exc
                 span.record_exception(exc)
                 logger.error("LLM API error: %s", exc)
@@ -588,6 +723,9 @@ __all__ = [
     "check_llm_health",
     "build_completion_kwargs",
     "is_reasoning_model",
+    "is_claude_model",
+    "claude_complete",
+    "claude_request_kwargs",
     "DEFAULT_MODEL",
     "MAX_TOKENS_PER_REQUEST",
     "MAX_TOKENS_PER_PR",
@@ -618,6 +756,12 @@ def check_llm_health() -> str:
 
     try:
         client = _get_client()
+        if settings.llm_provider == "anthropic":
+            # Listing a model is free and proves the key works without spending tokens.
+            client.models.retrieve(DEFAULT_MODEL)
+            _last_llm_health_status = "connected"
+            _last_llm_health_check = now
+            return _last_llm_health_status
         client.chat.completions.create(
             model=DEFAULT_MODEL,
             messages=[{"role": "user", "content": "ping"}],

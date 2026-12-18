@@ -13,6 +13,7 @@ tree-sitter-rust
 tree-sitter-typescript
 chromadb
 openai
+anthropic
 pytest
 python-dotenv
 requests
