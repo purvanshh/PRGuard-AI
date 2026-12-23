@@ -1,0 +1,347 @@
+[
+  {
+    "pr_id": "Kludex_starlette_3832",
+    "files_changed": 2,
+    "elapsed_s": 17.4,
+    "style": {
+      "issue_count": 4,
+      "issues": [
+        {
+          "line": 660,
+          "severity": "low",
+          "message": "Function is missing a docstring."
+        },
+        {
+          "line": 161,
+          "severity": "low",
+          "message": "The comment above the condition is now incomplete. The check also rejects Windows paths containing &"
+        },
+        {
+          "line": 162,
+          "severity": "low",
+          "message": "The compound condition mixes two unrelated checks inline, which makes it harder to read. Consider sp"
+        },
+        {
+          "line": 662,
+          "severity": "low",
+          "message": "The new test names its directory &quot;static&quot;, while neighboring tests use &quot;statics&quot;"
+        }
+      ]
+    },
+    "logic": {
+      "issue_count": 2,
+      "issues": [
+        {
+          "line": 162,
+          "severity": "low",
+          "message": "The colon check only runs when os.name == &#x27;nt&#x27;. Paths served from an NTFS/SMB share mounte"
+        },
+        {
+          "line": 662,
+          "severity": "low",
+          "message": "Monkeypatching os.name to &#x27;nt&#x27; only exercises the early-return branch. On a POSIX host, th"
+        }
+      ]
+    },
+    "security": {
+      "issue_count": 1,
+      "issues": [
+        {
+          "line": 162,
+          "severity": "medium",
+          "message": "Before this fix, lookup_path accepted paths containing &#x27;:&#x27; on Windows. Drive-qualified pat"
+        }
+      ]
+    },
+    "tokens_used": 0,
+    "llm_calls": 0
+  },
+  {
+    "pr_id": "aio-libs_aiohttp_13897",
+    "files_changed": 3,
+    "elapsed_s": 26.1,
+    "style": {
+      "issue_count": 7,
+      "issues": [
+        {
+          "line": 521,
+          "severity": "low",
+          "message": "Unused variable 'encoding'."
+        },
+        {
+          "line": 631,
+          "severity": "low",
+          "message": "Unused variable 'encoding'."
+        },
+        {
+          "line": 1127,
+          "severity": "low",
+          "message": "Function is missing a docstring."
+        },
+        {
+          "line": 518,
+          "severity": "low",
+          "message": "Reassigning &#x27;enc&#x27; to its lowercased form obscures the original header value; a distinct na"
+        },
+        {
+          "line": 628,
+          "severity": "low",
+          "message": "Reassigning &#x27;enc&#x27; to its lowercased form obscures the original header value; a distinct na"
+        },
+        {
+          "line": 1128,
+          "severity": "low",
+          "message": "Unused unpacked variables &#x27;upgrade&#x27; and &#x27;tail&#x27;; consider prefixing with undersco"
+        },
+        {
+          "line": 1141,
+          "severity": "low",
+          "message": "Mixing implicit bytes literal concatenation with explicit &#x27;+&#x27; inside the parenthesized exp"
+        }
+      ]
+    },
+    "logic": {
+      "issue_count": 3,
+      "issues": [
+        {
+          "line": 1133,
+          "severity": "medium",
+          "message": "Potential None dereference if chained attribute access fails."
+        },
+        {
+          "line": 1136,
+          "severity": "medium",
+          "message": "Unhandled exception will produce a 500 response."
+        },
+        {
+          "line": 1150,
+          "severity": "medium",
+          "message": "Potential None dereference if chained attribute access fails."
+        }
+      ]
+    },
+    "security": {
+      "issue_count": 3,
+      "issues": [
+        {
+          "line": 1151,
+          "severity": "low",
+          "message": "Unbounded file/stream read \u2014 potential memory amplification if input is large."
+        },
+        {
+          "line": 629,
+          "severity": "low",
+          "message": "Fixes an inconsistency in the original code. The membership check was case-insensitive, but the orig"
+        },
+        {
+          "line": 519,
+          "severity": "low",
+          "message": "Same issue in the C parser. The original code stored the non-normalized Content-Encoding value after"
+        }
+      ]
+    },
+    "tokens_used": 0,
+    "llm_calls": 0
+  },
+  {
+    "pr_id": "pallets_werkzeug_3020",
+    "files_changed": 1,
+    "elapsed_s": 24.5,
+    "style": {
+      "issue_count": 2,
+      "issues": [
+        {
+          "line": 446,
+          "severity": "low",
+          "message": "The lockout threshold 10 is now hardcoded in both check_pin_trust and pin_auth. Extract it into a na"
+        },
+        {
+          "line": 445,
+          "severity": "low",
+          "message": "The lockout comment is copied verbatim from pin_auth. Consider moving the check into a small helper,"
+        }
+      ]
+    },
+    "logic": {
+      "issue_count": 2,
+      "issues": [
+        {
+          "line": 446,
+          "severity": "medium",
+          "message": "check_pin_trust now rejects all cookies, including valid ones, once the global failure counter reach"
+        },
+        {
+          "line": 446,
+          "severity": "low",
+          "message": "_failed_pin_auth.value is read without holding the Value&#x27;s lock, while increments elsewhere may"
+        }
+      ]
+    },
+    "security": {
+      "issue_count": 2,
+      "issues": [
+        {
+          "line": 444,
+          "severity": "high",
+          "message": "Original vulnerability: check_pin_trust did not consult the failed PIN attempt counter. Once the PIN"
+        },
+        {
+          "line": 498,
+          "severity": "medium",
+          "message": "Original vulnerability: off-by-one in the PIN brute-force lockout. The check used &#x27;&gt; 10&#x27"
+        }
+      ]
+    },
+    "tokens_used": 0,
+    "llm_calls": 0
+  },
+  {
+    "pr_id": "urllib3_urllib3_5029",
+    "files_changed": 2,
+    "elapsed_s": 26.9,
+    "style": {
+      "issue_count": 3,
+      "issues": [
+        {
+          "line": 58,
+          "severity": "low",
+          "message": "Unused variable '_IPV4_RE'."
+        },
+        {
+          "line": 58,
+          "severity": "medium",
+          "message": "_IPV4_RE is now an inline regex literal, unlike the neighboring patterns (_IPV6_RE, _IPV6_ADDRZ_RE, "
+        },
+        {
+          "line": 59,
+          "severity": "low",
+          "message": "The regex repeats the same octet sub-expression twice, which makes it hard to read. Extract the repe"
+        }
+      ]
+    },
+    "logic": {
+      "issue_count": 4,
+      "issues": [
+        {
+          "line": 59,
+          "severity": "high",
+          "message": "The new regex accepts strings that socket/inet_aton would reject. Examples include out-of-range octe"
+        },
+        {
+          "line": 59,
+          "severity": "medium",
+          "message": "Classification is inconsistent with hostname verification. Strings like &quot;127.1&quot; or &quot;0"
+        },
+        {
+          "line": 58,
+          "severity": "medium",
+          "message": "_IPV4_RE no longer derives from _IPV4_PAT, but _IPV4_PAT is still used elsewhere (e.g., _HOST_PORT_R"
+        },
+        {
+          "line": 59,
+          "severity": "low",
+          "message": "Using &#x27;$&#x27; instead of &#x27;\\Z&#x27; lets a trailing newline match (e.g., &quot;127.1\\n&quo"
+        }
+      ]
+    },
+    "security": {
+      "issue_count": 1,
+      "issues": [
+        {
+          "line": 59,
+          "severity": "medium",
+          "message": "Before this fix, _IPV4_RE matched only standard dotted-quad IPv4. Forms that socket.connect also acc"
+        }
+      ]
+    },
+    "tokens_used": 0,
+    "llm_calls": 0
+  },
+  {
+    "pr_id": "yaml_pyyaml_1036",
+    "files_changed": 2,
+    "elapsed_s": 29.3,
+    "style": {
+      "issue_count": 14,
+      "issues": [
+        {
+          "line": 173,
+          "severity": "low",
+          "message": "Unused variable '_max_base60_places'."
+        },
+        {
+          "line": 1,
+          "severity": "low",
+          "message": "Module is missing a module-level docstring."
+        },
+        {
+          "line": 2,
+          "severity": "low",
+          "message": "Module is missing a module-level docstring."
+        },
+        {
+          "line": 4,
+          "severity": "low",
+          "message": "Module is missing a module-level docstring."
+        },
+        {
+          "line": 7,
+          "severity": "low",
+          "message": "Function is missing a docstring."
+        },
+        {
+          "line": 13,
+          "severity": "low",
+          "message": "Line exceeds 120 character limit."
+        },
+        {
+          "line": 174,
+          "severity": "low",
+          "message": "Attribute docstring has a trailing space before the closing quotes, which is inconsistent formatting"
+        },
+        {
+          "line": 272,
+          "severity": "low",
+          "message": "Reassigning &#x27;digits&#x27; from a list of strings to a list of ints reduces readability; use a d"
+        },
+        {
+          "line": 274,
+          "severity": "low",
+          "message": "This f-string may be inconsistent with the legacy codebase style, which elsewhere builds messages wi"
+        },
+        {
+          "line": 305,
+          "severity": "low",
+          "message": "The comment is vague and informal. It should state the specific concern, e.g. there is no place limi"
+        }
+      ]
+    },
+    "logic": {
+      "issue_count": 1,
+      "issues": [
+        {
+          "line": 305,
+          "severity": "low",
+          "message": "The new comment says float overflow happens before the unbounded split becomes a problem, but the lo"
+        }
+      ]
+    },
+    "security": {
+      "issue_count": 2,
+      "issues": [
+        {
+          "line": 272,
+          "severity": "medium",
+          "message": "Original vulnerability: an unbounded sexagesimal (base60) integer let attacker-controlled YAML passe"
+        },
+        {
+          "line": 306,
+          "severity": "low",
+          "message": "Sexagesimal float parsing still splits on every &#x27;:&#x27; with no limit. A very long value creat"
+        }
+      ]
+    },
+    "tokens_used": 0,
+    "llm_calls": 0
+  }
+]

@@ -235,7 +235,7 @@ export const RESULTS = `
       </div>
     </div>`;
 
-/* the Claude run: the same pipeline on claude-opus-5-5, figures from the README's "Running on Claude" (2026-12-18) */
+/* the Claude run: the same pipeline on claude-opus-5-5, figures from the README's "Running on Claude" (smoke test, 2026-12-23) */
 const CLAUDE_RUN = `
 <div class="ui ui-panel ui-term" data-ui="terminal-run">
   <div class="ui-term__head">
@@ -248,12 +248,12 @@ const CLAUDE_RUN = `
     <div class="ui-term__track" data-term-track>
       <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~</span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>demo_full_pipeline.py</span></div>
       <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>3 of 3 agents</span></div>
-      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">style</span><span class="ui-term__n">$0.020</span><span class="ui-term__t">7.8 s</span></div>
-      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">logic</span><span class="ui-term__n">$0.013</span><span class="ui-term__t">4.7 s</span></div>
-      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">security</span><span class="ui-term__n">$0.009</span><span class="ui-term__t">2.0 s</span></div>
+      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">style</span><span class="ui-term__n">$0.019</span><span class="ui-term__t">8.4 s</span></div>
+      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">logic</span><span class="ui-term__n">$0.011</span><span class="ui-term__t">4.1 s</span></div>
+      <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">security</span><span class="ui-term__n">$0.009</span><span class="ui-term__t">2.1 s</span></div>
       <div class="ui-term__ln ui-term__gap" data-term-out aria-hidden="true"></div>
-      <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Findings</span><span class="ui-term__val">4</span><span class="ui-term__dim">2 high, 2 low</span></div>
-      <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Agent cost</span><span class="ui-term__val">$0.042</span><span class="ui-term__dim">a 12-line diff</span></div>
+      <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Findings</span><span class="ui-term__val">5</span><span class="ui-term__dim">2 high, 3 low</span></div>
+      <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Agent cost</span><span class="ui-term__val">$0.040</span><span class="ui-term__dim">a 12-line diff</span></div>
       <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>Done</b><span class="ui-term__dim">self-hosted, not the demo</span></div>
       <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~</span><span class="ui-term__sig">$</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
     </div>
@@ -270,8 +270,8 @@ export const CLAUDE = `
         <div class="span-5 start-8">
           <h2 id="claude-h">It also runs on Claude</h2>
           <p class="t-lead split-copy">Set <code>LLM_PROVIDER=anthropic</code> and every agent calls Claude through Anthropic&rsquo;s SDK. Nothing else in the pipeline changes.</p>
-          <p class="results__line">I ran the full pipeline on Claude Opus 5.5, at low effort, on the 12-line sample diff. All three agents, the coordinator and the arbitrator finished. The report had four findings: the inverted zero check that always divides by zero and the hardcoded API key at high, and two low style notes.</p>
-          <p class="results__line">The three agent calls took 14.5 seconds together and cost $0.042. That is one tiny diff, not an evaluation: real pull requests send far more tokens, and the CVE numbers above have not been rerun on Claude. The live demo still uses GPT-5.4 mini.</p>
+          <p class="results__line">I smoke-tested the full pipeline on Claude Opus 5.5, at low effort, on the 12-line sample diff (last run December 23). All three agents, the coordinator and the arbitrator finished. The report had five findings: the inverted zero check that always divides by zero and the hardcoded API key at high, and three low notes.</p>
+          <p class="results__line">The three agent calls took 14.6 seconds together and cost $0.040. Then I ran it on five merged security fixes from repositories it had never seen: Starlette, urllib3, aiohttp, Werkzeug and PyYAML. All five finished, for $0.39, and each time the security agent named the flaw the fix closes. Those are fix diffs, so it reads the patched code: this shows the pipeline works on new codebases, not a detection rate. The CVE numbers above have not been rerun on Claude, and the live demo still uses GPT-5.4 mini.</p>
         </div>
       </div>
     </div>`;

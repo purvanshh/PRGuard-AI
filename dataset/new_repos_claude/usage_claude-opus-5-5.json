@@ -1,0 +1,154 @@
+[
+ {
+  "pr": "Kludex_starlette_3832",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 1322,
+  "out": 607,
+  "cost": 0.017428
+ },
+ {
+  "pr": "Kludex_starlette_3832",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 1669,
+  "out": 369,
+  "cost": 0.014056
+ },
+ {
+  "pr": "Kludex_starlette_3832",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 2217,
+  "out": 309,
+  "cost": 0.015048
+ },
+ {
+  "pr": "Kludex_starlette_3832",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 2226,
+  "out": 323,
+  "cost": 0.015364
+ },
+ {
+  "pr": "urllib3_urllib3_5029",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 1419,
+  "out": 524,
+  "cost": 0.016156
+ },
+ {
+  "pr": "urllib3_urllib3_5029",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 1425,
+  "out": 1466,
+  "cost": 0.03502
+ },
+ {
+  "pr": "urllib3_urllib3_5029",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 2285,
+  "out": 822,
+  "cost": 0.02558
+ },
+ {
+  "pr": "aio-libs_aiohttp_13897",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 1910,
+  "out": 503,
+  "cost": 0.0177
+ },
+ {
+  "pr": "aio-libs_aiohttp_13897",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 2464,
+  "out": 262,
+  "cost": 0.015096
+ },
+ {
+  "pr": "aio-libs_aiohttp_13897",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 2776,
+  "out": 833,
+  "cost": 0.027764
+ },
+ {
+  "pr": "aio-libs_aiohttp_13897",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 2784,
+  "out": 815,
+  "cost": 0.027436
+ },
+ {
+  "pr": "pallets_werkzeug_3020",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 1010,
+  "out": 430,
+  "cost": 0.01264
+ },
+ {
+  "pr": "pallets_werkzeug_3020",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 1108,
+  "out": 953,
+  "cost": 0.023492
+ },
+ {
+  "pr": "pallets_werkzeug_3020",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 1905,
+  "out": 470,
+  "cost": 0.01702
+ },
+ {
+  "pr": "pallets_werkzeug_3020",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 1928,
+  "out": 449,
+  "cost": 0.016692
+ },
+ {
+  "pr": "yaml_pyyaml_1036",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 1563,
+  "out": 1106,
+  "cost": 0.028372
+ },
+ {
+  "pr": "yaml_pyyaml_1036",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 2030,
+  "out": 745,
+  "cost": 0.02302
+ },
+ {
+  "pr": "yaml_pyyaml_1036",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 2458,
+  "out": 349,
+  "cost": 0.016812
+ },
+ {
+  "pr": "yaml_pyyaml_1036",
+  "thread": "ThreadPoolExecutor-0_0",
+  "model": "claude-opus-5-5",
+  "in": 2481,
+  "out": 728,
+  "cost": 0.024484
+ }
+]

@@ -364,15 +364,30 @@ How the Claude path differs from the OpenAI one:
 - **Cost tracking.** With `LLM_INPUT_PRICE_PER_M` / `LLM_OUTPUT_PRICE_PER_M` left at `0`, PRGuard uses Claude's list prices (Opus 5.5: $4 / $20 per 1M tokens). `DAILY_LIMIT_USD` and `GLOBAL_DAILY_LIMIT_USD` therefore apply to real spend.
 - **Health check.** `/health` checks the key by looking up the model, which is free, instead of sending a prompt.
 
-**Tested on 2026-12-18** with `claude-opus-5-5` at `low` effort on `fixtures/sample_diff.txt` (`python scripts/demo_full_pipeline.py --pr fixtures/sample_diff.txt`). The full pipeline completed: three agents, a coordinator critique round, and arbitration.
+**Smoke test, 2026-12-23**, with `claude-opus-5-5` at `low` effort on `fixtures/sample_diff.txt` (`LLM_PROVIDER=anthropic LLM_MODEL=claude-opus-5-5 python scripts/demo_full_pipeline.py --pr fixtures/sample_diff.txt`). The full pipeline completed: three agents, a coordinator critique round, and arbitration. It matches the first run on 2026-12-18 to within a second and a cent.
 
-| Agent | Time | Tokens in / out | Cost |
-|-------|------|-----------------|------|
-| Style | 7.8 s | 754 / 826 | $0.020 |
-| Logic | 4.7 s | 838 / 493 | $0.013 |
-| Security | 2.0 s | 1,649 / 136 | $0.009 |
+| Step | Time | Tokens in / out | Cost |
+|------|------|-----------------|------|
+| Style agent | 8.4 s | 754 / 785 | $0.019 |
+| Logic agent | 4.1 s | 838 / 402 | $0.011 |
+| Security agent | 2.1 s | 1,649 / 140 | $0.009 |
+| Coordinator | ~8 s | 1,840 / 760 | $0.023 |
 
-The final report had four findings. Two were high severity: the inverted `if new_value == 0` guard that divides by zero, and the hardcoded API key. Two were low severity: a whitespace-only line change and generic module-level naming. These timings and costs come from a 12-line diff. Real PRs send far more tokens, so measure on your own diffs before you set budgets. The public demo still runs GPT-5.4 mini.
+The final report had five findings and an overall confidence of 0.90. Two were high severity: the inverted `if new_value == 0` guard that divides by zero, and the hardcoded API key. Three were low: a whitespace-only line change, generic naming, and the dead branch that leaves `result` undefined. These timings and costs come from a 12-line diff. Real PRs send far more tokens, so measure on your own diffs before you set budgets. The public demo still runs GPT-5.4 mini.
+
+#### New repositories on Claude
+
+The CVE evaluation above uses CPython only, and the site's examples come from CPython, requests and Django. To check that the agents work on code they had not been tested on, I ran `scripts/batch_review.py --strip-changelog` on Opus 5.5 over five merged security fixes from five other projects (`dataset/new_repos_claude/`, with the manifest, raw results and per-call usage). After changelog stripping, none of the diffs mention a CVE in added lines.
+
+| PR | Fix | Time | Cost | What the security agent said |
+|----|-----|------|------|------------------------------|
+| [Kludex/starlette#3832](https://github.com/Kludex/starlette/pull/3832) | Reject colon paths in StaticFiles on Windows | 17 s | $0.062 | Medium: before the fix, `lookup_path` accepted paths containing `:` on Windows, i.e. drive-qualified paths |
+| [urllib3/urllib3#5029](https://github.com/urllib3/urllib3/pull/5029) | `is_ipaddress` detects non-standard IPv4 forms | 27 s | $0.077 | Medium: the old regex missed IPv4 forms that `socket` still connects to |
+| [aio-libs/aiohttp#13897](https://github.com/aio-libs/aiohttp/pull/13897) | Normalize Content-Encoding case | 26 s | $0.088 | Low: the membership check ignored case but the stored value did not, in both the C and Python parsers |
+| [pallets/werkzeug#3020](https://github.com/pallets/werkzeug/pull/3020) | Check debugger timeout consistently | 25 s | $0.070 | High: `check_pin_trust` ignored the failed-PIN counter; medium: off-by-one in the lockout |
+| [yaml/pyyaml#1036](https://github.com/yaml/pyyaml/pull/1036) | Limit sexagesimal int construction | 29 s | $0.093 | Medium: unbounded sexagesimal (base-60) integers in attacker-controlled YAML; low: sexagesimal floats still split on every `:` with no limit |
+
+All five reviews completed, 19 Claude calls in all, for $0.39. In each one the security agent named the flaw the fix closes, and on PyYAML it also pointed out the related float path the PR leaves alone. These are fix diffs, so the model sees the patched code and the tests. That makes this a check that the pipeline runs on unfamiliar codebases, not a detection rate. The logic agent also raised specific points, for example that the new urllib3 regex accepts out-of-range octets and that Werkzeug reads the failure counter without its lock. On aiohttp, though, its three findings were generic heuristics such as "potential None dereference", which are noise. The style agent filled PyYAML with 14 low notes, mostly missing docstrings.
 
 ## Deploy (Hugging Face + Vercel)
 
